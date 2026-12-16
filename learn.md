@@ -1,7 +1,7 @@
 # Learn Graft in Y Minutes
 
 Graft is a proposed typed, functional Lisp targeting Node—not an installed
-language. This walkthrough uses draft 0.3 of the
+language. This walkthrough uses draft 0.5 of the
 [specification](spec.md). There is no compiler yet, so examples are
 design illustrations, not compiler-checked programs.
 
@@ -25,20 +25,50 @@ example "double each item"
 ```
 
 Function calls use Lisp's prefix order: `* x 2`. Each deeper form supplies
-another argument to its parent, so the final tree is equivalent to:
+another argument to its parent for ordinary applications, so the canonical
+`sexp-view` is:
 
-```text
-(map items (fn [x: Int] -> Int ! pure (* x 2)))
+```sexp-view
+(call (primitive map) (ref items)
+  (fn ((param x Int)) Int (effects)
+    (call (primitive *) (ref x) (int 2))))
 ```
 
-That tree is a compiler/tool representation, not a second style you must write.
+That view is a compiler/tool representation, not a second style you must write.
 Use parentheses for a small inline group, as in the example's `= (...) [...]`.
 Otherwise, indentation shows the structure. Two spaces make one block level;
 the formatter can keep it canonical.
+Special forms have explicit block rules rather than behaving like ordinary
+calls. Source parentheses enclose calls, not arbitrary layout blocks:
+`doubled` names a function value, `(doubled [3])` calls it, and `(opening-account)`
+calls a function with no arguments. `(3)` is an invalid call, not grouping.
 
-Functions are expressions. They have one body expression, and may use pure
-closures. Values are immutable; higher-order built-ins such as `map` and `fold`
-accept pure callbacks.
+Function bodies are expressions; pure functions can also be values and closures.
+Values are immutable; higher-order built-ins such as `map` and `fold` accept
+pure callbacks.
+
+## Bindings and branches have explicit scope
+
+Each `let` binds one name and has one body expression. The name is not in scope
+in its own initializer. A block-valued initializer goes first, then the body:
+
+```graft
+module choosing
+
+defn absolute [value: Int] -> Int ! pure
+  body
+    let magnitude =
+      if < value 0
+        - value
+        value
+      magnitude
+```
+
+`if` evaluates exactly one of its two branches; both must have the same type.
+There is no truthiness, implicit conversion, assignment or implicit return of
+`undefined`. Shadowing a visible name is an error. An unused local binding is
+also an error; if discarding a result is intentional, a wildcard match makes
+that decision explicit.
 
 ## Typed records and explicit absence
 
@@ -66,6 +96,47 @@ Types are nominal: identical fields do not make two record types interchangeable
 There is no null or implicit conversion. Use `Option<T>` for absence and
 `Result<T, E>` for expected errors. The record type alone does not assert that
 `pence` is nonnegative.
+Constructors require all fields exactly once. For larger records, use indented
+`:field expression` clauses; a `:field` line can instead have one child
+expression. These are field syntax, not calls to a keyword. Ordinary functions
+do not accept keyword arguments. `field` selects a statically known field;
+`with` copies a record with named replacements and cannot change its type.
+
+Vectors are homogeneous. `at items index` returns `Some value` or `None`,
+including for negative indices; `vec-push` and `vec-concat` build new vectors
+without mutating their inputs. Integer `div` and `rem` likewise return
+`Option<Int>` (`None` on zero divisor). Matching must cover every possible
+variant; missing and unreachable arms are errors. There is no unchecked indexing
+or division.
+For example:
+
+```graft
+module lookup
+
+defn first-or-zero [items: Vec<Int>] -> Int ! pure
+  body
+    match (at items 0)
+      case Some value
+        value
+      case None
+        0
+```
+
+Text uses Unicode scalars, not JavaScript UTF-16 code-unit counts. There is no
+implicit normalisation or string/number conversion:
+
+```graft
+module text
+
+example "one scalar, two UTF-16 code units"
+  = (string-length "\ud83d\ude00") 1
+
+example "no implicit normalisation"
+  != "\u00e9" "e\u0301"
+
+example "explicit string concatenation"
+  = (string-append "Hello, " "Graft") "Hello, Graft"
+```
 
 ## Contracts are checked, not magically proved
 
@@ -92,8 +163,14 @@ example "maximum"
 Both are runtime checks and pure expressions. They are not proofs for all
 inputs. Expected invalid input should normally return `Err`, not trigger a
 precondition failure.
+Contracts use a fixed safe expression subset: data construction, local bindings,
+conditionals, matching and total primitives. They cannot call even a pure user
+helper, invoke a closure or use `map`/`fold`. This keeps obligations inspectable
+without chasing arbitrary executable code. `result` exists only in
+postconditions. Contracts apply to internal calls as well as host calls.
 
-`cond` picks the first true test; its final `else` is mandatory:
+`cond` picks the first true test; its final `else` is mandatory. This fragment
+assumes typed `balance`, `price` and `PurchaseError` definitions in its module:
 
 ```graft
 cond
@@ -194,7 +271,7 @@ requires concurrency and transaction design.
 ## JavaScript and npm are first-class boundaries
 
 Graft compiles to JavaScript modules, with source maps and generated
-TypeScript declarations. Existing Node applications should be able to call an
+TypeScript declarations. Existing Node applications should be able to call a
 Graft module without rewriting the rest of the application:
 
 ```javascript
@@ -210,6 +287,17 @@ const result = await graft.transfer(
 This is proposed generated output, not something runnable today. The boundary
 validates/copies data, preserves `bigint`, and returns expected business
 `Result` values. Type or contract failures are not business errors.
+For example, `Ok` is encoded as `{ tag: "Ok", value: ... }`, while `Err` is
+`{ tag: "Err", error: ... }`. `None` is `{ tag: "None" }`, not `null`, and
+`Unit` is `{ tag: "Unit" }`, not `undefined`. Every facade call returns a
+Promise; invalid inputs reject it rather than throwing synchronously.
+
+Host objects must have exactly the expected own data properties. Accessors,
+class instances, cyclic objects, sparse arrays, extra fields and malformed
+Unicode strings are rejected. Inputs and outputs are detached copies: mutating
+a host object cannot change an existing Graft value. `42` is never converted
+to `42n` automatically. Fractional-number APIs and JS callbacks are outside
+the initial interop subset.
 
 An npm package connects through a typed adapter interface with explicit effects.
 The host provides its capability; writing an effect name does not grant
@@ -217,13 +305,69 @@ authority. The first profile trusts Node packages and adapter code. A typed
 wrapper is **not** a sandbox, and Graft cannot promise that foreign code is
 pure or harmless.
 
+For example, these are two separate modules:
+
+```graft
+module adapters
+export slugs
+
+defadapter slugs
+  id "018f0000-0000-7000-8000-000000000006"
+  operation make [text: String] -> String
+```
+
+```graft
+module articles
+use adapters [slugs]
+export make-slug
+
+defn make-slug [service: Cap<slugs>, text: String] -> Result<String, ForeignError> ! [slugs.make]
+  id "018f0000-0000-7000-8000-000000000007"
+  body
+    slugs.make service text
+```
+
+The host explicitly loads trusted JavaScript and binds its operation table
+to the generated interface descriptor. The specified `bindAdapter` runtime API
+creates an opaque handle; source cannot construct one. Implementing this API
+is deferred to the adapter milestone; no runtime package exists today.
+The host supplies that handle as `service` to `graft["make-slug"]`.
+An effect annotation does not grant authority. Handles cannot be put in
+records, returned, locally aliased or captured by closures.
+
+`slugs.make` returns `Ok text` for a valid result, or `Err ForeignError.Rejected`
+for a thrown/rejected operation and `Err ForeignError.InvalidOutput` for bad
+returned data. Business results stay nested: an operation returning
+`Result<T, E>` has an effective result of `Result<Result<T, E>, ForeignError>`.
+Neither foreign errors nor business errors absorb contract/resource failures.
+Calls within one invocation run sequentially, with no automatic retries or
+rollback. Separate host invocations may interleave; a handle is not a lock.
+Bootstrap failures are host setup errors, not operation `Result` values.
+
+## Safety is explicit, not unlimited
+
+The checker covers all declarations, even unused ones, and all branches.
+Calling a helper requires its declared effects, not just the effects its
+current body happens to use. `check` and `build` do not execute source examples
+or adapter initialisers; `test` runs pure examples separately.
+
+Pure does not mean terminating or cheap. Every invocation shares finite fuel
+and size/depth limits across calls, contracts and primitives. A huge integer
+operation can fail a resource check before allocation. Fuel cannot stop trusted
+JavaScript that loops forever; hard deadlines require supervised execution.
+A postcondition failure cannot undo an already completed external action.
+
 ## Code as data, and agent edits
 
-The layout reader produces one syntax tree with source spans. The compiler,
-formatter, static analysis and structural editor share that tree. An agent can
-inspect a focused function interface, replace an expression by a revision-bound
+The layout reader produces a lossless concrete syntax tree with source spans.
+The formatter and structural editor use it; the checker lowers it to a typed
+core IR with mappings back to source. An agent can inspect a focused function
+interface, replace an expression by a revision-bound
 tree edit and get exact diagnostics—rather than regenerate and resend an entire
-file. Parenthesized tree output remains useful for inspection and interchange.
+file. The canonical `sexp-view` is useful for inspection, not as patch input.
+An interface inspection includes the full contracts and effects, not a lossy
+summary presented as the whole obligation. A body edit cannot quietly weaken
+a contract. Stale revisions and failing examples prevent patch publication.
 
 There are no user macros or runtime `eval` in the first version. This keeps
 ordinary syntax inspectable without opening an unrestricted code-execution
@@ -231,4 +375,5 @@ escape hatch.
 
 The real test is not whether this has fewer brackets. Compare total tokens,
 retries and regressions per successfully validated change against TypeScript
-and an existing Lisp, with correctness held constant.
+with equivalent validation/structural tools and an existing typed Lisp, with
+correctness held constant. None of those gains has been measured yet.
