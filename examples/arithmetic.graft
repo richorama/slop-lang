@@ -1,0 +1,9 @@
+module arithmetic
+export double
+
+defn double [value: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000001"
+  requires (> value 0)
+  ensures (= result (* value 2))
+  body
+    * value 2
