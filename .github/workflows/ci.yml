@@ -1,5 +1,8 @@
-name: slop-lang
-on: [push, pull_request]
+name: Verify slop-lang
+on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -7,14 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run preview
+      - name: Test extracted source, run ChangeBench and verify offline installation
+        run: npm run preview
       - run: npm run bench:builders
       - run: npm run bench:mutations
       - run: npm run bench:quotes
       - run: npm run bench:changes
+      - name: Save verified CLI, source and checksums
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: slop-lang-preview
+          path: release/slop-lang-*/
+          if-no-files-found: error
+          retention-days: 14

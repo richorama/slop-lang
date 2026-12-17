@@ -1,5 +1,7 @@
 # slop-lang
 
+[![Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
+
 **Specify what an edit must change, and what it must leave alone.**
 
 slop-lang is an experimental typed language for business rules. It compiles
@@ -223,4 +225,6 @@ controls and [the other benchmarks](bench/README.md) for strict TypeScript
 baselines, mutation tests and generator comparisons.
 
 Run `npm test` for the compiler suite. [Build and verify the local archives](RELEASE.md)
-with `npm run preview`. This repository is private to npm by default.
+with `npm run preview`. Successful [CI runs on main](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
+keep the `slop-lang-preview` artifact for 14 days. The repository is public;
+the npm package remains private and unlicensed.

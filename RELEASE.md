@@ -46,7 +46,15 @@ passes. Rebuilding the same version replaces its local files. CI also runs
 | `slop-lang-0.5.0-stage2.4-source.tar.gz` | Source, tests, docs, benchmark fixtures, scripts and lockfile. Extract with `tar -xzf`, enter the extracted directory and run `npm ci && npm run demo`. |
 | `SHA256SUMS` | Integrity check for both archives, not a signature. |
 
-## Before public distribution
+## GitHub Actions
+
+[Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
+runs on pushes and pull requests and can be started manually. Successful
+`main` builds upload the two archives and `SHA256SUMS` as `slop-lang-preview`
+for 14 days. Download and extract the artifact, then run `sha256sum -c SHA256SUMS`
+beside the archives. This does not create a GitHub Release or publish to npm.
+
+## Before a public release
 
 - Owner: choose licence terms for the compiler, examples and generated runtime.
   This candidate is marked `UNLICENSED`; it does not grant redistribution rights.
@@ -54,4 +62,4 @@ passes. Rebuilding the same version replaces its local files. CI also runs
   and changes to be committed. The source manifest excludes session notes,
   working logs, `.git`, `dist` and `node_modules`.
 - Rebuild from the reviewed commit. Verify checksums on the actual downloads.
-  A hosted repository or registry release requires a separate decision.
+  A registry release requires a separate decision.
