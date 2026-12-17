@@ -102,7 +102,7 @@ export function lex(file: string, bytes: Uint8Array, profile: BuildProfile): Lex
       makeDiagnostic({
         code: "E_SYNTAX",
         severity: "error",
-        message: "UTF-8 BOM is not permitted in Graft source files",
+        message: "UTF-8 BOM is not permitted in slop-lang source files",
         span: {
           file,
           startByte: 0,

@@ -1,0 +1,22 @@
+module pricing
+export Order discounted
+
+record Order
+  id "018f0000-0000-7000-8000-000000000401"
+  subtotal: Int
+  discount: Int
+  tax: Int
+  premium: Bool
+  remote: Bool
+  blocked: Bool
+
+defn discounted [order: Order] -> Option<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000402"
+  body
+    let amount = - (field order :subtotal) (field order :discount)
+      if or (< amount 0) (< (field order :discount) 0) (< (field order :tax) 0)
+        None
+        Some amount
+
+example "discounts cannot exceed subtotal"
+  = (discounted (Order :subtotal 100 :discount 101 :tax 0 :premium false :remote false :blocked false)) None

@@ -85,7 +85,7 @@ export function makeDiagnostic(input: Diagnostic): Diagnostic {
 export class LineIndex {
   private readonly lineStartBytes: number[] = [0];
   private readonly lineStartUtf16: number[] = [0];
-  private readonly text: string;
+  readonly text: string;
   private readonly byteLength: number;
 
   constructor(bytes: Uint8Array, text: string) {

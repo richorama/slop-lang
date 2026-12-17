@@ -1,0 +1,31 @@
+module checkout
+use pricing [Order discounted]
+use shipping [DeliveryError fee]
+export Quote quote
+
+record Quote
+  id "018f0000-0000-7000-8000-000000000405"
+  net: Int
+  delivery: Int
+  total: Int
+
+defn quote [order: Order] -> Result<Quote, DeliveryError> ! pure
+  id "018f0000-0000-7000-8000-000000000406"
+  body
+    match discounted order
+      case None
+        Err DeliveryError.InvalidOrder
+      case Some net
+        match fee (field order :premium) (field order :remote) (field order :blocked) net
+          case Err reason
+            Err reason
+          case Ok delivery
+            Ok (Quote :net net :delivery delivery :total (+ (+ net (field order :tax)) delivery))
+
+example "tax does not count towards ordinary delivery threshold"
+  let order = Order :subtotal 5100 :discount 101 :tax 200 :premium false :remote false :blocked false
+    = (quote order) (Ok (Quote :net 4999 :delivery 499 :total 5698))
+
+example "blocked destination"
+  let order = Order :subtotal 4000 :discount 0 :tax 0 :premium true :remote false :blocked true
+    = (quote order) (Err DeliveryError.Blocked)

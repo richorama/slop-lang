@@ -13,7 +13,7 @@ import { DEFAULT_PROFILE, type BuildProfile } from "../src/profile.js";
 async function emitAndImport(
   src: string,
   profile: BuildProfile = DEFAULT_PROFILE,
-  fileName = "arithmetic.graft",
+  fileName = "arithmetic.slop",
 ) {
   const parsed = parseSource(fileName, Buffer.from(src, "utf8"), profile);
   assert.equal(parsed.diagnostics.length, 0, JSON.stringify(parsed.diagnostics));
@@ -21,10 +21,10 @@ async function emitAndImport(
   const errors = checked.diagnostics.filter((d) => d.severity === "error");
   assert.equal(errors.length, 0, JSON.stringify(errors));
 
-  const outDir = await fs.mkdtemp(path.join(os.tmpdir(), "graft-codegen-"));
+  const outDir = await fs.mkdtemp(path.join(os.tmpdir(), "slop-codegen-"));
   const mod = generateModule(checked.ir!, parsed.lineIndex!, profile, fileName);
-  await fs.writeFile(path.join(outDir, "graft-runtime.mjs"), generateRuntimeMjs(), "utf8");
-  await fs.writeFile(path.join(outDir, "graft-runtime.d.mts"), generateRuntimeDts(), "utf8");
+  await fs.writeFile(path.join(outDir, "slop-runtime.mjs"), generateRuntimeMjs(), "utf8");
+  await fs.writeFile(path.join(outDir, "slop-runtime.d.mts"), generateRuntimeDts(), "utf8");
   const modPath = path.join(outDir, `${checked.ir!.moduleName}.mjs`);
   await fs.writeFile(modPath, mod.mjs, "utf8");
   await fs.writeFile(`${modPath}.map`, mod.map, "utf8");
@@ -48,12 +48,12 @@ test("HANDOVER Check #1: arithmetic fixture round-trips BigInt, rejects number/a
   const { imported, outDir } = await emitAndImport(src);
   try {
     const value = 9007199254740993n;
-    assert.equal(await imported.graft.double(value), 18014398509481986n);
+    assert.equal(await imported.slop.double(value), 18014398509481986n);
 
     // JS number rejected asynchronously (never synchronous throw)
     let pNum: Promise<unknown>;
     assert.doesNotThrow(() => {
-      pNum = imported.graft.double(42);
+      pNum = imported.slop.double(42);
     });
     await assert.rejects(pNum!, (err: any) => {
       assert.equal(err.category, "BoundaryFailure");
@@ -65,7 +65,7 @@ test("HANDOVER Check #1: arithmetic fixture round-trips BigInt, rejects number/a
     // Wrong arity rejected asynchronously
     let pArity: Promise<unknown>;
     assert.doesNotThrow(() => {
-      pArity = imported.graft.double(1n, 2n);
+      pArity = imported.slop.double(1n, 2n);
     });
     await assert.rejects(pArity!, (err: any) => {
       assert.equal(err.category, "BoundaryFailure");
@@ -74,7 +74,7 @@ test("HANDOVER Check #1: arithmetic fixture round-trips BigInt, rejects number/a
     });
 
     // Precondition violation on 0n
-    await assert.rejects(imported.graft.double(0n), (err: any) => {
+    await assert.rejects(imported.slop.double(0n), (err: any) => {
       assert.equal(err.category, "ContractFailure");
       assert.equal(err.code, "C_REQUIRES");
       assert.equal(err.declarationId, "018f0000-0000-7000-8000-000000000001");
@@ -88,7 +88,7 @@ test("HANDOVER Check #1: arithmetic fixture round-trips BigInt, rejects number/a
   const buggySrc = src.replace("* value 2\n", "+ value 2\n");
   const buggy = await emitAndImport(buggySrc);
   try {
-    await assert.rejects(buggy.imported.graft.double(3n), (err: any) => {
+    await assert.rejects(buggy.imported.slop.double(3n), (err: any) => {
       assert.equal(err.category, "ContractFailure");
       assert.equal(err.code, "C_ENSURES");
       assert.ok(!String(err.message).includes("3"), "Must not leak input value");
@@ -131,25 +131,25 @@ test("HANDOVER Check #5: short-circuiting, branch laziness, internal contracts, 
   const { imported, outDir } = await emitAndImport(src);
   try {
     // Short-circuit: flag=false prevents calling fail-pre(-1)
-    assert.equal(await imported.graft["safe-call"](false, -1n), false);
+    assert.equal(await imported.slop["safe-call"](false, -1n), false);
     // Internal call contract enforced when flag=true, and caller's postcondition skipped
-    await assert.rejects(imported.graft["safe-call"](true, -1n), (err: any) => {
+    await assert.rejects(imported.slop["safe-call"](true, -1n), (err: any) => {
       assert.equal(err.category, "ContractFailure");
       assert.equal(err.code, "C_REQUIRES");
       return true;
     });
 
     // Unicode scalar count: emoji is 1 scalar, not 2 UTF-16 code units
-    assert.equal(await imported.graft["str-demo"]("hi", "\u{1F600}"), 3n);
+    assert.equal(await imported.slop["str-demo"]("hi", "\u{1F600}"), 3n);
     // Unpaired surrogate from JS host rejected as BoundaryFailure
-    await assert.rejects(imported.graft["str-demo"]("\ud83d", "a"), (err: any) => {
+    await assert.rejects(imported.slop["str-demo"]("\ud83d", "a"), (err: any) => {
       assert.equal(err.category, "BoundaryFailure");
       assert.equal(err.code, "B_TYPE");
       return true;
     });
 
     // Block let + recursion
-    assert.equal(await imported.graft["abs-fact"](-5n), 120n);
+    assert.equal(await imported.slop["abs-fact"](-5n), 120n);
   } finally {
     await fs.rm(outDir, { recursive: true, force: true });
   }
@@ -191,35 +191,35 @@ test("HANDOVER Check #5: tiny shared budgets stop recursion, helper chains, and 
   const { imported, outDir } = await emitAndImport(src, tinyFuel);
   try {
     // Recursion hits R_DEPTH or R_FUEL
-    await assert.rejects(imported.graft.spin(100n), (err: any) => {
+    await assert.rejects(imported.slop.spin(100n), (err: any) => {
       assert.equal(err.category, "ResourceFailure");
       assert.ok(err.code === "R_DEPTH" || err.code === "R_FUEL");
       return true;
     });
 
     // Helper chain shares budget without resetting
-    await assert.rejects(imported.graft.chain(1n), (err: any) => {
+    await assert.rejects(imported.slop.chain(1n), (err: any) => {
       assert.equal(err.category, "ResourceFailure");
       assert.equal(err.code, "R_FUEL");
       return true;
     });
 
     // Host BigInt >= (1n << 16n) rejected by O(1) preflight as R_SIZE
-    await assert.rejects(imported.graft["big-mul"](1n << 16n, 1n), (err: any) => {
+    await assert.rejects(imported.slop["big-mul"](1n << 16n, 1n), (err: any) => {
       assert.equal(err.category, "ResourceFailure");
       assert.equal(err.code, "R_SIZE");
       return true;
     });
 
     // Multiplication growth beyond 16 bits preflighted as R_SIZE
-    await assert.rejects(imported.graft["big-mul"](1000n, 1000n), (err: any) => {
+    await assert.rejects(imported.slop["big-mul"](1000n, 1000n), (err: any) => {
       assert.equal(err.category, "ResourceFailure");
       assert.equal(err.code, "R_SIZE");
       return true;
     });
 
     // String append beyond 5 scalars preflighted as R_SIZE
-    await assert.rejects(imported.graft["big-str"]("abc", "def"), (err: any) => {
+    await assert.rejects(imported.slop["big-str"]("abc", "def"), (err: any) => {
       assert.equal(err.category, "ResourceFailure");
       assert.equal(err.code, "R_SIZE");
       return true;

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slop-lang · Local runner</title>
+<style>
+  :root { font: 17px/1.5 system-ui, sans-serif; color: #163530; background: #f4f6ee }
+  main { max-width: 44rem; margin: 6vh auto; padding: 1rem; overflow-wrap: anywhere }
+  header { display: flex; justify-content: space-between; color: #23695d; font-size: .88rem }
+  h1 { font-size: clamp(1.6rem, 6vw, 2.8rem); letter-spacing: -.04em; margin-bottom: 0 }
+  pre, textarea { white-space: pre-wrap; font: .94rem/1.55 ui-monospace, monospace }
+  #signature { margin-top: .5rem; color: #475854 }
+  label, h2 { display: block; font-size: 1rem; font-weight: 650; margin: 2rem 0 .5rem }
+  textarea, #result { box-sizing: border-box; padding: 1rem; border-radius: .6rem; width: 100% }
+  textarea { resize: vertical; border: 1px solid #9caea8; color: inherit }
+  #result { background: #153831; color: #d5f7d6; margin: 0 }
+  button { margin-top: .9rem; padding: .65rem 1.3rem; font: inherit; font-weight: 650; border: none; border-radius: 2rem; background: #166655; color: white; cursor: pointer }
+  small { display: block; color: #475854 }
+</style>
+<main>
+  <header><strong>slop-lang</strong><span>Local · Browser</span></header>
+  <h1 id="name">Loading…</h1>
+  <pre id="signature"></pre>
+  <form>
+    <label for="args">Arguments · JSON array</label>
+    <textarea id="args" rows="7" spellcheck="false" required></textarea>
+    <small>Use whole numbers or <code>{"$int":"9007199254740993"}</code> for large integers.</small>
+    <button disabled>Run locally →</button>
+  </form>
+  <h2>Result</h2>
+  <pre id="result" aria-live="polite">Your inputs stay in this tab.</pre>
+</main>
+<script type="module" src="./app.mjs"></script>
+</html>

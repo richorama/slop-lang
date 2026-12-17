@@ -1,0 +1,9 @@
+[
+  {"label":"simple", "args":[{"id":"A","pence":5},{"id":"B","pence":0},2]},
+  {"label":"exact balance", "args":[{"id":"A","pence":2},{"id":"B","pence":1},2]},
+  {"label":"zero", "args":[{"id":"A","pence":2},{"id":"B","pence":1},0]},
+  {"label":"overdrawn", "args":[{"id":"A","pence":2},{"id":"B","pence":-1},1]},
+  {"label":"same account", "args":[{"id":"A","pence":2},{"id":"A","pence":2},1]},
+  {"label":"insufficient funds", "args":[{"id":"A","pence":0},{"id":"B","pence":0},1]},
+  {"label":"overlap", "args":[{"id":"A","pence":0},{"id":"A","pence":0},1]}
+]

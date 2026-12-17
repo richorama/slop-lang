@@ -1,0 +1,20 @@
+module delivery
+export fee DeliveryError
+
+enum DeliveryError
+  id "018f0000-0000-7000-8000-000000000105"
+  InvalidSubtotal
+
+defn fee [premium: Bool, subtotal: Int] -> Result<Int, DeliveryError> ! pure
+  id "018f0000-0000-7000-8000-000000000106"
+  reject DeliveryError.InvalidSubtotal when < subtotal 0
+  accept
+    if >= subtotal 5000
+      0
+      499
+
+example "ordinary delivery"
+  = (fee false 2500) (Ok 499)
+
+example "free for large orders"
+  = (fee true 5000) (Ok 0)

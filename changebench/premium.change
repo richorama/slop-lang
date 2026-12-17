@@ -1,0 +1,9 @@
+change fee
+  preserve rejection-policy
+  preserve when not premium
+  preserve when < net 3000
+  ensure when and premium (>= net 3000) (not remote)
+    = after 0
+  ensure when and premium (>= net 3000) remote
+    = after 250
+  ensure <= after before

@@ -1,4 +1,4 @@
-# Graft Transpiler & Tooling Implementation Plan (TDD)
+# slop-lang Transpiler & Tooling Implementation Plan (TDD)
 
 Status: Stage 1 active implementation plan, aligned with [spec.md](spec.md) draft 0.5 and [HANDOVER.md](HANDOVER.md).
 
@@ -10,7 +10,7 @@ Every layer is built **test-first** using Node's built-in `node:test` runner and
 2. **Green:** Implement the smallest clean, spec-faithful code to pass the tests.
 3. **Refactor & Verify:** Remove duplication, type-check with `tsc --noEmit`, and run the full test suite before advancing to the next milestone.
 
-All emitted `.mjs`, `.mjs.map`, `.d.mts`, and `graft-runtime.mjs` files MUST be self-contained and independent of the compiler.
+All emitted `.mjs`, `.mjs.map`, `.d.mts`, and `slop-runtime.mjs` files MUST be self-contained and independent of the compiler.
 
 ## 2. Repository & Package Layout
 
@@ -27,7 +27,7 @@ src/
   checker.ts            # Two-pass resolver, type/scope/contract-whitelist checker -> Core IR
   sexp-view.ts          # Canonical schema-v1 sexp-view serializer (name-resolved surface tree)
   sourcemap.ts          # Zero-dependency Source Map v3 VLQ generator (UTF-16 columns)
-  runtime-template.ts   # Emits standalone graft-runtime.mjs & graft-runtime.d.mts
+  runtime-template.ts   # Emits standalone slop-runtime.mjs & slop-runtime.d.mts
   codegen.ts            # Core IR -> .mjs, .mjs.map, .d.mts (synchronous internals + async Promise facade)
   build.ts              # Source revision SHA-256, evidence manifest, atomic no-replace directory staging
   cli.ts                # `check <file>` and `build <file> --out-dir <new-dir>` (`--json`, exit codes 0/1/2/3)
@@ -49,7 +49,7 @@ test/
 - Expressions: `Int`/`Bool`/`String` literals, lexical references, direct named calls (forward and recursive), parenthesized prefix calls `(f ...)` and zero-arg `(f)`, layout application lines, inline `let x[: T] = expr` + body, block `let x[: T] =` + init + body, `if cond` + then + else.
 - Primitives: `+`, `*`, `-` (unary/binary), `<`, `<=`, `>`, `>=`, `=`, `!=`, `not`, `and`/`or` (≥2 args, short-circuiting), `string-length` (Unicode scalars), `string-append`.
 - Contracts: `requires` / `ensures` whitelist (literals, parameter refs, `result` in `ensures` only, `let`, `if`, total primitives; no user calls, even pure ones).
-- Runtime & Build: synchronous internal functions sharing one invocation budget (fuel ticks, bit-work charges, O(1) V8 `BigInt` preflight, string scalar limit, call depth); Promise-returning frozen `graft` facade (no synchronous throws); Source Map v3 (UTF-16 columns); `.d.mts` declarations; reproducible atomic no-replace directory publication + `build-manifest.json`.
+- Runtime & Build: synchronous internal functions sharing one invocation budget (fuel ticks, bit-work charges, O(1) V8 `BigInt` preflight, string scalar limit, call depth); Promise-returning frozen `slop` facade (no synchronous throws); Source Map v3 (UTF-16 columns); `.d.mts` declarations; reproducible atomic no-replace directory publication + `build-manifest.json`.
 
 ### Explicitly Rejected in Stage 1 (`E_UNSUPPORTED`)
 - `use`, `record`, `enum`, `defadapter`, `example`.
@@ -84,7 +84,7 @@ test/
   - Precondition failure (`0n` -> `ContractFailure` / `C_REQUIRES`), postcondition failure (buggy body `+ value 2` with `3n` -> `ContractFailure` / `C_ENSURES`), no leaked input values in error messages.
   - Internal-call contracts enforced; postconditions skipped on terminal failure; `if` branch laziness; `and`/`or` short-circuiting; inline & block `let`; recursion.
   - Tiny shared budgets: recursive helper chains hit `R_FUEL` / `R_DEPTH` without resetting across calls; oversized `BigInt` (`>= 1n << maxIntBits`) and oversized `string-append` / multiplication preflight reject with `R_SIZE` / `R_FUEL` before allocating.
-  - Source maps: Node stack trace with `--enable-source-maps` maps back to `.graft` line & column even after multi-byte non-ASCII characters (including 4-byte emoji before the mapped expression).
+  - Source maps: Node stack trace with `--enable-source-maps` maps back to `.slop` line & column even after multi-byte non-ASCII characters (including 4-byte emoji before the mapped expression).
   - TypeScript `.d.mts` consumer check: run `tsc --noEmit` on positive and `@ts-expect-error` negative `.mts` fixtures covering hyphenated exported function names, `bigint` vs `number`, Promise return types, and argument arity.
 - **Implementation:** `src/runtime-template.ts`, `src/sourcemap.ts`, `src/codegen.ts`.
 
@@ -98,6 +98,6 @@ test/
 
 ## 5. Post-Stage-1 Roadmap (Deferred Until Stage 1 Checks Pass)
 
-- **Stage 2 — Data, Closures & Examples:** Immutable nominal `record`/`enum`, `field`/`with`, exhaustive/reachability-checked `match`, `cond`, `Vec<T>` (`length`, `at`, `vec-push`, `vec-concat`, `map`, `fold`), `Unit`, `Option<T>`, `Result<T, E>`, `div`/`rem`, pure `fn` closures, `example` runner (`graft test --json`), multi-module `graft.json` packages.
+- **Stage 2 — Data, Closures & Examples:** Immutable nominal `record`/`enum`, `field`/`with`, exhaustive/reachability-checked `match`, `cond`, `Vec<T>` (`length`, `at`, `vec-push`, `vec-concat`, `map`, `fold`), `Unit`, `Option<T>`, `Result<T, E>`, `div`/`rem`, pure `fn` closures, `example` runner (`slop-lang test --json`), multi-module `slop.json` packages.
 - **Stage 3 — Trusted npm Adapter Interop:** `defadapter`, effect checking with multi-`Cap<I>` `K`, sequential `async`/`await` lowering, `bindAdapter(descriptor, operationTable)` with `WeakMap` registry + RFC 8785 schema digests, `ForeignError.Rejected` / `ForeignError.InvalidOutput`, host integration suite (`HANDOVER.md` Check #7).
-- **Stage 4 — Agent Tooling & Evaluation:** Canonical formatter from lossless CST, focused `--view interface` / expression inspections with RFC 8785 interface fingerprints, revision-bound single-file structural patches (`graft patch`), and pre-registered comparative evaluation against TypeScript and a typed Lisp.
+- **Stage 4 — Agent Tooling & Evaluation:** Canonical formatter from lossless CST, focused `--view interface` / expression inspections with RFC 8785 interface fingerprints, revision-bound single-file structural patches (`slop-lang patch`), and pre-registered comparative evaluation against TypeScript and a typed Lisp.

@@ -1,0 +1,5 @@
+[
+  {"tag":"Batch", "value":[201, 200, 410, 201]},
+  {"tag":"Threshold", "value":201},
+  {"tag":"Batch", "value":[90, 180]}
+]

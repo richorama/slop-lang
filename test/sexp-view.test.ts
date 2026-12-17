@@ -17,7 +17,7 @@ test("serializes canonical sexp-view schema v1 for scalar expressions", () => {
     "      if > x amount\n" +
     '        "yes\\n"\n' +
     '        "no"\n';
-  const parsed = parseSource("m.graft", Buffer.from(src, "utf8"), DEFAULT_PROFILE);
+  const parsed = parseSource("m.slop", Buffer.from(src, "utf8"), DEFAULT_PROFILE);
   assert.equal(parsed.diagnostics.length, 0);
   const checked = checkModule(parsed.cst!);
   assert.equal(checked.diagnostics.length, 0);

@@ -25,8 +25,8 @@ test("LineIndex converts UTF-8 byte offsets to 1-based scalar and 0-based UTF-16
 test("LineIndex builds half-open ByteSpan with display positions", () => {
   const text = "ab\ncd";
   const idx = new LineIndex(Buffer.from(text, "utf8"), text);
-  const span = idx.span("demo.graft", 3, 5);
-  assert.equal(span.file, "demo.graft");
+  const span = idx.span("demo.slop", 3, 5);
+  assert.equal(span.file, "demo.slop");
   assert.equal(span.startByte, 3);
   assert.equal(span.endByte, 5);
   assert.equal(span.startLine, 2);
@@ -41,9 +41,9 @@ test("makeDiagnostic preserves code, severity, ownerId, and related locations", 
     code: "E_DUPLICATE_ID",
     severity: "error",
     message: "Duplicate declaration ID",
-    span: idx.span("m.graft", 7, 13),
+    span: idx.span("m.slop", 7, 13),
     ownerId: "018f0000-0000-7000-8000-000000000001",
-    related: [{ message: "First declared here", span: idx.span("m.graft", 0, 6) }],
+    related: [{ message: "First declared here", span: idx.span("m.slop", 0, 6) }],
   });
   assert.equal(d.code, "E_DUPLICATE_ID");
   assert.equal(d.severity, "error");

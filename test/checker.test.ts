@@ -5,7 +5,7 @@ import { checkModule } from "../src/checker.js";
 import { DEFAULT_PROFILE } from "../src/profile.js";
 
 function compileCheck(src: string) {
-  const parsed = parseSource("test.graft", Buffer.from(src, "utf8"), DEFAULT_PROFILE);
+  const parsed = parseSource("test.slop", Buffer.from(src, "utf8"), DEFAULT_PROFILE);
   if (parsed.diagnostics.length > 0 || !parsed.cst) {
     return { ir: null, diagnostics: parsed.diagnostics };
   }
@@ -203,7 +203,7 @@ test("enforces contract whitelist: result scope and no user function calls", () 
   assert.equal(compileCheck(helperInEnsures).diagnostics[0]?.code, "E_CONTRACT_FORM");
 });
 
-test("rejects exported defn without UUID, non-canonical UUID, and Stage 2 types/primitives", () => {
+test("rejects exported defn without UUID, non-canonical UUID, and Stage 3 Cap type", () => {
   const missingId =
     "module m\n" +
     "export f\n" +
@@ -221,17 +221,10 @@ test("rejects exported defn without UUID, non-canonical UUID, and Stage 2 types/
     "    1\n";
   assert.equal(compileCheck(upperUuid).diagnostics[0]?.code, "E_SYNTAX");
 
-  const unitType =
+  const capType =
     "module m\n" +
-    "defn f [u: Unit] -> Int ! pure\n" +
+    "defn f [s: Cap<slugs>] -> Int ! pure\n" +
     "  body\n" +
     "    1\n";
-  assert.equal(compileCheck(unitType).diagnostics[0]?.code, "E_UNSUPPORTED");
-
-  const divCall =
-    "module m\n" +
-    "defn f [x: Int] -> Int ! pure\n" +
-    "  body\n" +
-    "    div x 2\n";
-  assert.equal(compileCheck(divCall).diagnostics[0]?.code, "E_UNSUPPORTED");
+  assert.equal(compileCheck(capType).diagnostics[0]?.code, "E_UNSUPPORTED");
 });

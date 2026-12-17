@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Edit a typed business rule, run its examples and check a change contract in your browser. Learn slop-lang with interactive lessons and apps.">
+  <title>slop-lang · Playground</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="frame bar">
+  <a class="brand" href="#delivery"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#162638"/><path d="M30 10H16l-6 10h20l-6 10H10" stroke="#88f7c5" stroke-width="5" fill="none" stroke-linejoin="bevel"/></svg>slop-lang</a>
+  <nav aria-label="Playground">
+    <a href="#delivery">Challenge</a><a href="#lesson-prices">Lessons</a><a href="#split">Apps</a>
+  </nav>
+  <span class="preview">Developer preview</span>
+</div></header>
+<main class="frame">
+  <noscript>This playground needs JavaScript and a browser with module workers.</noscript>
+  <section class="intro">
+    <div><span class="eyebrow" id="category">Interactive playground</span>
+      <h1 id="title">Loading slop-lang…</h1><p id="intro"></p>
+    </div>
+    <label class="choose">Open a program<select id="library"></select></label>
+  </section>
+  <div class="workspace">
+    <section class="editor" aria-label="Code editor">
+      <div class="tabs" role="group" aria-label="Editor view">
+        <button id="source" aria-pressed="true">Source</button><button id="request">premium.change</button>
+        <button id="mjs">JavaScript</button><button id="dts">.d.ts</button>
+      </div>
+      <div class="codebox">
+        <pre id="lines" aria-hidden="true"></pre>
+        <pre id="paint" aria-hidden="true"></pre>
+        <textarea id="code" aria-label="slop-lang source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" maxlength="64000"></textarea>
+      </div>
+      <div class="toolbar">
+        <button id="reset">Reset</button><button id="save">Save .slop</button>
+        <span id="position"></span>
+        <button id="run" title="Run (Ctrl / ⌘ + Enter)"><span aria-hidden="true">▶</span> Run</button>
+      </div>
+    </section>
+    <aside>
+      <section class="guide"><h2 id="guide-title">Your task</h2><p id="prompt"></p>
+        <div id="actions"><button id="solution">Load solution</button><a id="next"></a></div>
+      </section>
+      <form id="inputs" hidden><h2>Try your own values</h2><div id="fields"></div><button type="submit">Calculate →</button></form>
+      <section id="output" aria-label="Compiler output" aria-live="polite" aria-atomic="true"></section>
+    </aside>
+  </div>
+  <footer><span>Runs locally in a worker · One module at a time · No uploads</span><span>Ctrl / ⌘ + Enter to run · Edits last until refresh</span></footer>
+</main>
+</body>
+</html>

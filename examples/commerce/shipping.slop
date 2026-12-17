@@ -1,0 +1,28 @@
+module shipping
+export DeliveryError fee
+
+enum DeliveryError
+  id "018f0000-0000-7000-8000-000000000403"
+  InvalidOrder
+  Blocked
+
+defn fee [premium: Bool, remote: Bool, blocked: Bool, net: Int] -> Result<Int, DeliveryError> ! pure
+  id "018f0000-0000-7000-8000-000000000404"
+  reject DeliveryError.InvalidOrder when < net 0
+  reject DeliveryError.Blocked when blocked
+  accept
+    let base =
+      if >= net 5000
+        0
+        if premium
+          299
+          499
+      if remote
+        + base 250
+        base
+
+example "premium rate on small orders"
+  = (fee true false false 2500) (Ok 299)
+
+example "remote surcharge survives free base rate"
+  = (fee false true false 5000) (Ok 250)

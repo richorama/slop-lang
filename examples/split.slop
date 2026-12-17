@@ -1,0 +1,43 @@
+module split
+export Shares SplitError divide
+
+record Shares
+  id "018f0000-0000-7000-8000-000000000501"
+  each: Int
+  extraPennies: Int
+
+enum SplitError
+  id "018f0000-0000-7000-8000-000000000502"
+  EmptyTable
+  NegativeBill
+
+defn divide [bill: Int, people: Int] -> Result<Shares, SplitError> ! pure
+  id "018f0000-0000-7000-8000-000000000503"
+  ensures
+    match result
+      case Ok shares
+        and
+          = bill (+ (* people shares.each) shares.extraPennies)
+          >= shares.extraPennies 0
+          < shares.extraPennies people
+      case Err _
+        true
+  reject SplitError.EmptyTable when <= people 0
+  reject SplitError.NegativeBill when < bill 0
+  accept
+    match div bill people
+      case Some share
+        ; The first extraPennies diners each pay one more penny.
+        Shares :each share :extraPennies (- bill (* share people))
+      case None
+        ; Unreachable: the rejection above rules out a zero divisor.
+        Shares :each 0 :extraPennies 0
+
+example "no penny disappears"
+  = (divide 1000 3) (Ok (Shares :each 333 :extraPennies 1))
+
+example "even split"
+  = (divide 1200 4) (Ok (Shares :each 300 :extraPennies 0))
+
+example "nobody at the table"
+  = (divide 1200 0) (Err SplitError.EmptyTable)

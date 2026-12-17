@@ -1,0 +1,47 @@
+module alerts
+export Monitor Event init update view
+
+record Monitor
+  id "018f0000-0000-7000-8000-000000000701"
+  threshold: Int
+  readings: Vec<Int>
+
+enum Event
+  id "018f0000-0000-7000-8000-000000000702"
+  Batch Vec<Int>
+  Threshold Int
+
+defn init [] -> Monitor ! pure
+  id "018f0000-0000-7000-8000-000000000703"
+  body
+    Monitor :threshold 200 :readings []
+
+defn update [state: Monitor, event: Event] -> Monitor ! pure
+  id "018f0000-0000-7000-8000-000000000704"
+  body
+    match event
+      case Event.Batch samples
+        with state :readings samples
+      case Event.Threshold ms
+        with state :threshold ms
+
+; Show slow response times in arrival order. Equal to the limit is on time.
+defn view [state: Monitor] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000705"
+  body
+    let alerts =
+      filter-map state.readings
+        fn [ms: Int] -> Option<String> ! pure
+          if > ms state.threshold
+            Some (string-append (int-to-string ms) "ms")
+            None
+      if = (length alerts) 0
+        "OK"
+        string-join alerts ", "
+
+example "no samples yet"
+  = (view (init)) "OK"
+
+example "change the threshold without losing the current batch"
+  let state = update (init) (Event.Batch [201, 200, 410, 201])
+    and (= (view state) "201ms, 410ms, 201ms") (= (view (update state (Event.Threshold 201))) "410ms")

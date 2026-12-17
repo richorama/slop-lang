@@ -1,0 +1,9 @@
+let base =
+  if or (>= net 5000) (and premium (>= net 3000))
+    0
+    if premium
+      299
+      499
+  if remote
+    + base 250
+    base

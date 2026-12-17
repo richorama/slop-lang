@@ -1,14 +1,15 @@
-# Graft: a typed, layout-first Lisp for agent-maintained Node software
+# slop-lang: a typed, layout-first Lisp for agent-maintained Node software
 
-Status: proposed design, draft 0.5. No Graft compiler or runtime exists.
-Date: 2026-12-16. Graft is a working name, not a checked product name.
-Graft is the new name for the indentation-led Lisp formerly called Accord.
-Companion: [Learn Graft in Y Minutes](learn.md).
-Implementation entry point: [coding agent handover](HANDOVER.md).
+Status: draft 0.5. The TypeScript compiler and standalone runtime implement a subset.
+Date: 2026-12-16. slop-lang is a working name, not a checked product name.
+Companion: [Learn slop-lang in Y Minutes](learn.md).
+Implementation: [README](README.md).
+Preview extensions (not part of 0.5): [decision interfaces](design/decisions.md),
+[dotted fields and change contracts](design/changes.md).
 
 ## 1. The proposition
 
-Graft combines a layout-first Lisp, static types, checked contracts and
+slop-lang combines a layout-first Lisp, static types, checked contracts and
 explicit effects. It compiles to JavaScript and uses Node through typed adapters.
 Its agent interface makes changes structural, revision-bound and reviewable.
 
@@ -37,7 +38,7 @@ The useful distinction is:
 
 | Layer | Responsibility |
 | --- | --- |
-| Graft core | Types, immutable values, contracts and effect checking |
+| slop-lang core | Types, immutable values, contracts and effect checking |
 | Compiler/runtime | Preserve those semantics in generated JavaScript |
 | Adapter boundary | Validate foreign data and make trust explicit |
 | Host | Supply capabilities, choose trusted code and enforce isolation |
@@ -47,7 +48,7 @@ MUST and MUST NOT describe requirements on a future implementation, not
 features already available. This is a draft design, not a finished formal
 grammar or a soundness proof.
 
-The intended safety claim is conditional: for checked Graft running on a
+The intended safety claim is conditional: for checked slop-lang running on a
 correct compiler/runtime with trusted host code, evaluation produces a value
 of its declared type or an explicit terminal failure. Source cannot mutate
 values, obtain ambient JS authority, forge a capability or read an unchecked
@@ -56,7 +57,7 @@ from data disclosure through permitted effects, or safety against hostile JS.
 
 ## 2. The preferred source syntax: layout Lisp
 
-```graft
+```slop-lang
 module arithmetic
 export double
 
@@ -89,7 +90,7 @@ prerequisite. An unrestricted macro ecosystem could undo local reasoning.
 
 ## 3. Reader, modules and identity
 
-Source is UTF-8 in `.graft` files. Significant indentation is the primary
+Source is UTF-8 in `.slop` files. Significant indentation is the primary
 structuring syntax; `(` and `)` remain available for explicit prefix
 applications and constructors. A canonical formatter emits layout style. `;` starts a
 line comment. Indentation uses spaces, never tabs; each block increases by
@@ -163,7 +164,7 @@ which may appear in any order). Repeated `use` and `export` declarations
 are allowed, but duplicate imported/exported names are errors. Names share one
 declaration namespace; a record's single declaration supplies its type and
 constructor in their respective contexts. One module maps to one file in
-`graft.json`. With a single file, its `module` declaration supplies this mapping.
+`slop.json`. With a single file, its `module` declaration supplies this mapping.
 
 `use banking [Account transfer]` imports explicit exported names.
 `export Account transfer` marks declarations public. Import cycles, wildcard
@@ -177,7 +178,7 @@ Exports name local declarations, not imported names; re-exports are deferred.
 Imports bind the listed names unqualified; expression qualification selects
 enum cases or adapter operations of a visible owner, not an implicit module
 import. Module names themselves may be dotted. Import aliases and external
-Graft packages are deferred; this first local-package profile requires
+slop-lang packages are deferred; this first local-package profile requires
 non-colliding imported names.
 
 An `id "UUID"` metadata clause belongs to a declaration; exported functions,
@@ -205,7 +206,7 @@ External package compatibility policy is deferred.
 ## 4. Types and immutable data
 
 Fenced `sexp-view` examples show canonical expression structure for compactness.
-They are not Graft source to paste into `.graft` files; fenced `graft` examples
+They are not slop-lang source to paste into `.slop` files; fenced `slop-lang` examples
 and the companion walkthrough show the user-facing source syntax.
 Some examples are declaration/expression fragments; complete module examples
 begin with `module`.
@@ -238,7 +239,7 @@ explicitly at each call site. A capability parameter whose interface contributes
 no declared effect is an error, and an unused capability parameter warns like
 any other unused parameter.
 
-```graft
+```slop-lang
 record Money
   pence: Int
 
@@ -282,6 +283,11 @@ both enforce the configured vector length limit without mutating their inputs.
 `map` and `fold` are built-ins accepting pure function values. Their type schemes
 are `Vec<T>, Fn<[T], U> -> Vec<U>` and
 `Fn<[A, T], A>, A, Vec<T> -> A`, respectively; `fold` visits left to right.
+`filter` has scheme `Vec<T>, Fn<[T], Bool> -> Vec<T>`; `filter-map` has
+`Vec<T>, Fn<[T], Option<U>> -> Vec<U>`. Each invokes its pure callback once
+per element, left to right, until failure or completion. The former retains
+items with true predicates; the latter retains only `Some` payloads. Both
+preserve order and duplicates and return an empty vector for an empty input.
 
 Equality is structural for data whose elements support equality. Functions and
 capabilities do not support equality. Capabilities cannot be stored in data,
@@ -427,7 +433,12 @@ right. There is no implicit truthiness or unchecked division.
 `Int`; `string-append` takes two Strings and returns a String. String equality
 is exact scalar-sequence equality, with no Unicode normalisation. All strings
 are well-formed Unicode, including those received from the host.
-There are no implicit numeric/string conversions.
+`string-join parts separator` takes `Vec<String>, String` and inserts the
+separator only between adjacent parts. Empty input yields `""`. `int-to-string`
+returns canonical signed base-ten text (zero is `"0"`, no leading plus or zeros).
+There are no implicit numeric/string conversions. `int-abs` is unary; `int-min`
+and `int-max` are binary. `int-sqrt n` yields `None` for negatives and `Some r`
+otherwise, where `r` is the unique nonnegative integer with r² ≤ n < (r+1)².
 
 Named pure functions and lambdas can be pure function values. Lambdas capture
 immutable non-capability values, including pure functions, and cannot perform
@@ -447,7 +458,7 @@ binders to types and `K` maps each capability parameter binder to its
 `ε`. A capability is not an expression value: its binder is usable only in
 the capability argument slot of a statically resolved named/adapter call.
 Types are exact monotypes; user declarations are not polymorphic. Built-in
-`map`, `fold`, `length`, `at`, `vec-push` and `vec-concat` schemes instantiate
+`map`, `filter`, `filter-map`, `fold`, `length`, `at`, `vec-push` and `vec-concat` schemes instantiate
 fresh type variables independently at each call. No generalisation occurs for
 locals. Inference is bidirectional: function
 signatures, annotations and known branch/constructor types provide expected
@@ -507,7 +518,7 @@ Parameters are immutable, so there is no `old(...)` operator.
 Contract predicates are Bool expressions restricted to literals, parameter/
 result references, `let`, `if`, `cond`, `match`, constructors, field access/update
 and the total arithmetic/Boolean/string/vector primitives above. They cannot
-call user functions, invoke closures, use `map`/`fold`, access capabilities or recurse.
+call user functions, invoke closures, use `map`/`filter`/`filter-map`/`fold`, access capabilities or recurse.
 Their evaluation can still exhaust host resources.
 `result` is in scope only within an `ensures` predicate and cannot be bound,
 including by a pattern. `requires` cannot mention it. Contracts cannot contain
@@ -543,8 +554,8 @@ The observable failure categories are:
 Failures carry stable category/code, a source location when available, and
 the owning declaration ID when present. They do not include input values or
 foreign exception messages by default. Application code may inspect a rejection
-in JavaScript, but cannot resume or catch a terminal failure inside Graft.
-`HostInterruption` codes are host-defined and live outside the Graft diagnostic
+in JavaScript, but cannot resume or catch a terminal failure inside slop-lang.
+`HostInterruption` codes are host-defined and live outside the slop-lang diagnostic
 namespace; they must state whether execution was stopped or merely stopped
 being awaited.
 
@@ -601,14 +612,14 @@ the spelling of a local handle variable.
 `defadapter I` declares operation payload signatures. Its callable operation
 signature is exactly `Cap<I>` followed by the declared payload parameters, and
 returns `Result<Payload, ForeignError>`. The first parameter is explicit in
-Graft calls, as in `I.operation handle argument`. An effectful `defn` must
+slop-lang calls, as in `I.operation handle argument`. An effectful `defn` must
 declare at least one `Cap<I>` parameter for every distinct interface in its
 effect set. Direct and transitive calls pass a matching `Cap<I>` parameter
 explicitly; they do not capture or look up handles. Multiple `Cap<I>`
 parameters for the same interface are permitted because every call site names
 which handle it passes.
 
-```graft
+```slop-lang
 module adapters
 export slugs
 
@@ -649,7 +660,7 @@ Pure functions have neither `Cap` parameters nor nonempty effect sets.
 
 For example, the following module depends on the `adapters` module above:
 
-```graft
+```slop-lang
 module articles
 use adapters [slugs]
 export make-slug
@@ -683,7 +694,7 @@ establish runtime types, purity, capability restrictions or contract truth.
 
 The adapter runtime MUST:
 
-1. Validate and copy Graft inputs into the declared host-data encoding.
+1. Validate and copy slop-lang inputs into the declared host-data encoding.
 2. Invoke only the registered operation on the supplied host handle.
 3. Await its completion and validate/copy its result back into immutable data.
 4. Report rejection or malformed output without inventing a valid value.
@@ -692,7 +703,7 @@ The adapter runtime MUST:
 profile. A throw/rejection is `Rejected`; malformed returned data is
 `InvalidOutput`. Neither label implies that no external effects happened.
 Bootstrap import/registration failure is a host setup failure: no handle is
-issued and no Graft operation has been called. It is not a fabricated operation
+issued and no slop-lang operation has been called. It is not a fabricated operation
 `Result`. A stale/forged handle supplied to a facade is `BoundaryFailure`.
 
 Contract failures and host exhaustion remain separate from this Result.
@@ -737,25 +748,25 @@ must come from the host's trusted build. Adapter implementations receive copied
 data arguments, not the capability, invocation state or runtime registry.
 One approved operation may be bound per descriptor operation; there is no
 property-name dispatch from an arbitrary source string. This is an authority
-boundary for well-behaved Graft, not a defence against malicious same-process JS.
+boundary for well-behaved slop-lang, not a defence against malicious same-process JS.
 This bootstrap API is a stage-three implementation deliverable, not an
 available package today.
 
 The stage-three API is fixed as follows. Generated interface modules export
 immutable, data-only descriptors; generated Node modules share one emitted
-`graft-runtime.mjs` instance by identical module URL so capability registries
+`slop-runtime.mjs` instance by identical module URL so capability registries
 are shared. The runtime
 exports `bindAdapter(descriptor, operationTable)`. A trusted host imports the
 adapter implementation itself, then explicitly binds it:
 
 ```javascript
-import { bindAdapter } from "./generated/graft-runtime.mjs";
+import { bindAdapter } from "./generated/slop-runtime.mjs";
 import { adapterDescriptors } from "./generated/adapters.mjs";
 import { make } from "./adapters/slugs.mjs";
-import { graft } from "./generated/articles.mjs";
+import { slop } from "./generated/articles.mjs";
 
 const slugs = bindAdapter(adapterDescriptors.slugs, { make });
-const result = await graft["make-slug"](slugs, "Hello, Graft");
+const result = await slop["make-slug"](slugs, "Hello, slop-lang");
 ```
 
 `bindAdapter` checks descriptor identity/schema and an operation table with
@@ -767,7 +778,7 @@ objects fail validation. A handle is bound to the exact interface UUID and
 schema digest. TypeScript declares it as an opaque `Cap<I>` constructible only
 as the return type of `bindAdapter`; this is editor guidance, not the runtime
 check. Only trusted host code may call the binding API: malicious same-process
-JavaScript can use ambient Node authority regardless of Graft's types.
+JavaScript can use ambient Node authority regardless of slop-lang's types.
 
 An adapter operation receives copied payload arguments, excluding the handle.
 It may return a payload synchronously or a Promise of one. The runtime awaits
@@ -783,18 +794,18 @@ has no access to the invocation budget or cancellation signal.
 
 Build the compiler/tools in TypeScript. Lower checked source to a typed core IR,
 then generate ES modules with a small contract/immutable-value runtime and
-source maps back to `.graft` expressions.
+source maps back to `.slop` expressions.
 
 Pure calls remain synchronous internally. Effectful functions lower to async
-JavaScript and their calls await sequentially; Graft source does not manipulate
+JavaScript and their calls await sequentially; slop-lang source does not manipulate
 Promises. Start with sequential asynchronous operations, not user concurrency.
 Effectful functions cannot be passed to pure higher-order operations.
 Sequential means within one invocation. Concurrent JavaScript facade calls
 may interleave, including calls sharing a handle. A capability is not a lock;
 the host/adapter must provide serialisation or transactions where required.
 
-Generated JavaScript is an implementation artifact, not editable Graft source.
-Changing it voids Graft's checking claims. Type/effect safety is conditional on
+Generated JavaScript is an implementation artifact, not editable slop-lang source.
+Changing it voids slop-lang's checking claims. Type/effect safety is conditional on
 the compiler, runtime and trusted adapters preserving the stated semantics.
 Node is a deployment target, not a proof or a sandbox.
 The compiler/runtime are in the trusted computing base. Generated code must
@@ -808,7 +819,7 @@ tests and golden conformance fixtures are evidence, not proof that the TCB
 preserves these rules.
 
 Public functions receive generated TypeScript declarations (`.d.mts` for
-`.mjs`) and a `graft` facade object whose property names preserve Graft names,
+`.mjs`) and a `slop` facade object whose property names preserve slop-lang names,
 including hyphens.
 Every facade call returns a Promise, even for an internally pure function.
 Inputs are validated/copied and results are copied out. Host misuse, contract
@@ -823,18 +834,18 @@ be derived by unsafe interpolation of source names.
 The initial Node build rejects public function signatures containing function
 values, including inside data. Facade inputs/outputs must be transferable data,
 apart from direct capability parameters supplied by host bootstrap. Pure
-higher-order functions remain available within Graft and as built-ins.
+higher-order functions remain available within slop-lang and as built-ins.
 The declaration imports branded `Cap<I>` and `bindAdapter` types from the
 generated runtime declaration; a capability is accepted only in the parameter
-position dictated by the checked Graft signature. Each emitted module exports
+position dictated by the checked slop-lang signature. Each emitted module exports
 only its facade and the immutable descriptors for visible adapter interfaces;
 it never exports an operation implementation. The runtime and descriptors are
 data/code artifacts, not a way to make an untrusted adapter safe.
 
 ```javascript
-import { graft } from "./generated/banking.mjs";
+import { slop } from "./generated/banking.mjs";
 
-const result = await graft.transfer(
+const result = await slop.transfer(
   { id: "A", pence: 1000n },
   { id: "B", pence: 250n },
   300n
@@ -844,7 +855,7 @@ const result = await graft.transfer(
 The walkthrough defines this transfer. Host records are data-transfer objects;
 the expected parameter schema determines their internal nominal type. Schema
 validation cannot establish their real-world meaning. Host interfaces do not
-confer Graft's stronger internal nominal/effect guarantees on TypeScript.
+confer slop-lang's stronger internal nominal/effect guarantees on TypeScript.
 Effectful facade calls additionally require genuine host-provided handles.
 
 In-process data encoding uses `bigint` for `Int`, dense arrays for vectors,
@@ -855,7 +866,7 @@ Same-process validation is not protection against hostile proxies or native code
 
 The initial encoding is fixed, not inferred from arbitrary JavaScript values:
 
-| Graft type | Exact host encoding |
+| slop-lang type | Exact host encoding |
 | --- | --- |
 | `Int`, `Bool`, `String` | `bigint`, `boolean`, well-formed Unicode `string` |
 | `Unit` | `{ tag: "Unit" }` |
@@ -878,10 +889,10 @@ non-enumerable bookkeeping property, not an element or extra field.
 
 Validation inspects property descriptors rather than calling ordinary getters.
 Property/array element order does not affect validity. Every crossing creates
-a detached snapshot before Graft runs or its result resolves: no caller-owned
-object remains live inside Graft, and no internal value is exposed. Generated
+a detached snapshot before slop-lang runs or its result resolves: no caller-owned
+object remains live inside slop-lang, and no internal value is exposed. Generated
 outputs may be mutable detached host copies; host mutation cannot change an
-existing Graft value. Shared acyclic host references are allowed but identity
+existing slop-lang value. Shared acyclic host references are allowed but identity
 is discarded. Cycles are rejected. Enforce depth/node/size limits while copying.
 Count every traversed/copied occurrence against the budget, not just distinct
 object identities, so repeated references cannot bypass the copying limit.
@@ -890,16 +901,16 @@ never merge host objects into runtime state.
 Validate arity first, then input parameters left to right, before any body or
 adapter dispatch. Report the first detected schema issue as `BoundaryFailure`;
 an exhausted validation budget is instead `ResourceFailure`. An invalid
-internal Graft result is a `RuntimeFailure`, not a caller's boundary error.
+internal slop-lang result is a `RuntimeFailure`, not a caller's boundary error.
 Malformed adapter payloads alone become `ForeignError.InvalidOutput`.
 
 This boundary is defined for ordinary same-realm data objects, not hostile
 JavaScript objects. JavaScript has no portable, side-effect-free test that
 distinguishes every Proxy from an ordinary object: `Object.getPrototypeOf`,
 `Reflect.ownKeys` and descriptor operations may execute Proxy traps, which may
-throw, re-enter Graft or never return. A throwing trap on a facade input is
+throw, re-enter slop-lang or never return. A throwing trap on a facade input is
 reported as `BoundaryFailure`, and on an adapter return payload as
-`Err ForeignError.InvalidOutput`, but Graft cannot prevent its side effects,
+`Err ForeignError.InvalidOutput`, but slop-lang cannot prevent its side effects,
 stop an infinite trap or guarantee that no user JS runs during validation.
 Callers and adapters must not pass Proxies or objects with hostile behavior.
 This trusted-host assumption is part of the same-process profile, not a hidden
@@ -916,7 +927,7 @@ This is a deliberate interop limit, not a promise that all npm APIs fit.
 The `.d.mts` facade uses `bigint`, `boolean`, `string`, readonly arrays/records
 and discriminated unions with these exact tags. It quotes property names when
 needed. TypeScript's structural types are a convenience, not validation or
-proof of Graft nominal identity. Negative TypeScript tests must cover argument
+proof of slop-lang nominal identity. Negative TypeScript tests must cover argument
 types, Promise results, tags and hyphenated property access.
 
 A future Python worker uses a versioned message protocol, decimal-string
@@ -930,7 +941,7 @@ Arbitrary precision and purity do not imply bounded cost. Configure execution
 budgets for every facade/example invocation. The build profile MUST pin finite
 positive limits for fuel, call depth, integer bit length, string scalar count,
 vector length and boundary traversal depth/nodes. Nested calls, contracts,
-closures and Graft continuations after adapter awaits share the invocation's
+closures and slop-lang continuations after adapter awaits share the invocation's
 remaining budget;
 calling a helper MUST NOT reset it. New external facade invocations get fresh
 budgets. The compiler also caps source size/nesting and integer literal size.
@@ -966,6 +977,16 @@ Unicode scalar count (otherwise one tick per scalar). Integer
 construction/validation, structural equality and collection operations must use
 similarly explicit formulae. A runtime may reject before reaching the configured
 limit, but cannot silently omit a charge.
+In this preview, `filter` and `filter-map` charge 1 + input length + retained
+length, plus normal callback costs. `string-join` charges 1 + part count +
+output scalar count (including separators), checking the size before joining.
+For b = maximum input bit length, `int-abs`, `int-min`, `int-max` and `int-sqrt`
+charge 1 + ceil(b/64); each integer Newton step, including the stopping step,
+adds 1 + ceil(b²/4096) for `int-sqrt` (no steps for n < 2). `int-to-string`
+charges 1 + ceil(b²/4096) + ceil(0.30103b) + one if negative. This conservative
+charge does not reject a fitting string on the basis of its estimated length:
+the exact decimal cutoff is checked if the upper bound might exceed the limit.
+
 Budgets are shared counters in one invocation context and decrement before the
 charged work; no counter reset at user function entry or after an adapter await.
 
@@ -989,7 +1010,7 @@ Defaults, charge rules and runtime version are recorded with the build; tests
 must exercise recursion, large primitives and nested calls under tiny budgets.
 Run invocations in supervised processes when wall-time or memory termination
 is required. Instrumentation is cooperative accounting, not an OS resource
-boundary; trusted JS/adapter execution cannot be preempted by Graft fuel.
+boundary; trusted JS/adapter execution cannot be preempted by slop-lang fuel.
 
 A rejected timeout Promise does not stop JavaScript work. An enforced deadline
 must terminate its execution context; external effects may continue regardless.
@@ -1001,12 +1022,12 @@ Do not pretend every host crash returns a language value.
 
 For the in-process trusted-node profile, the operation dispatch and boundary
 copy each have defined fuel/size charges, but time spent inside adapter code or
-waiting for its Promise is not Graft fuel and has no built-in deadline. If the
+waiting for its Promise is not slop-lang fuel and has no built-in deadline. If the
 adapter never settles, the facade Promise may remain pending. A host may impose
 an out-of-band deadline, but racing the Promise only stops waiting: it does not
 cancel the operation, prevent later effects or guarantee that JS work stops.
 Such a host deadline is a host interruption, not `ForeignError` or a normal
-Graft `Result`; report completion as unknown where appropriate and do not retry
+slop-lang `Result`; report completion as unknown where appropriate and do not retry
 automatically. Only a later supervised isolated-worker profile may claim hard
 termination, and even process termination cannot roll back remote effects.
 
@@ -1022,7 +1043,7 @@ that a remote action can safely be repeated.
 
 ## 11. Structural editing and token efficiency
 
-Readable `.graft` files remain authoritative. The CST is shared with the
+Readable `.slop` files remain authoritative. The CST is shared with the
 formatter, checker and structural editor, and the typed IR maps back to it;
 types/contracts are not maintained in a second authoritative source file.
 
@@ -1059,7 +1080,7 @@ Overlapping replacements and ambiguous/stale handles are rejected.
 Body/expression patch targets must have an owning declaration ID; a private
 declaration without an ID needs an explicit metadata edit before it can be
 targeted. Subtree digests hash the raw UTF-8 bytes of the node's source span.
-The first patch transport uses handles plus replacement `.graft` source for
+The first patch transport uses handles plus replacement `.slop` source for
 exactly one expression, beginning at relative indentation zero. The same reader
 parses it into a candidate CST. There is no separate JSON AST grammar or
 parenthesized source dialect to learn. Preserve bytes outside targeted spans,
@@ -1103,11 +1124,11 @@ integration pass, and none is universal proof. Proposed commands, not installed
 software:
 
 ```sh
-graft check --json
-graft inspect --symbol <uuid> --view interface --json
-graft test --json
-graft patch --input change.json --json
-graft build --target node
+slop-lang check --json
+slop-lang inspect --symbol <uuid> --view interface --json
+slop-lang test --json
+slop-lang patch --input change.json --json
+slop-lang build --target node
 ```
 
 Measure whole-task input/output tokens, retries and failures per validated
@@ -1119,15 +1140,15 @@ more parentheses or fewer tool calls alone do not establish efficiency.
 
 ## 12. Package shape and bootstrap plan
 
-The following is an illustrative `graft.json`; no files/packages are installed:
+The following is an illustrative `slop.json`; no files/packages are installed:
 
 ```json
 {
   "language": "0.5",
   "modules": {
-    "banking": "src/banking.graft",
-    "adapters": "adapters/slugs.graft",
-    "articles": "src/articles.graft"
+    "banking": "src/banking.slop",
+    "adapters": "adapters/slugs.slop",
+    "articles": "src/articles.slop"
   },
   "adapters": {
     "adapters.slugs": {
@@ -1140,14 +1161,14 @@ The following is an illustrative `graft.json`; no files/packages are installed:
 
 This manifest has exactly `language`, `modules` and optional `adapters` keys.
 `language` is the supported draft string; `modules` is a nonempty object mapping
-module names to distinct package-relative `.graft` paths. Each file's module
+module names to distinct package-relative `.slop` paths. Each file's module
 declaration must match its key. `adapters` maps qualified exported adapter names (`<module>.<adapter>`, split at
 the final `.` because module names may be dotted while adapter declaration
 names are unqualified) to objects containing exactly `implementation` (a
 package-relative `.mjs` path) and `profile` (`"trusted-node"`). Reject unknown keys, duplicate JSON object keys,
 unlisted imports, duplicate paths, path escapes and symlinked inputs. Paths use
 `/` separators and cannot be absolute or contain empty, `.` or `..` segments.
-The first package model is local source only, not a Graft package registry.
+The first package model is local source only, not a slop-lang package registry.
 
 Adapter implementation selection is a host bootstrap suggestion, not a grant;
 loading the manifest MUST NOT load or invoke it. There is deliberately no
@@ -1158,13 +1179,13 @@ profile. Before stage three, specify the data-only descriptor format and its
 schema version; its SHA-256 digest uses canonical JSON (RFC 8785) and includes
 the interface ID, all operation signatures and transitive data schemas.
 
-The initial single-file profile needs no `graft.json` and rejects `use` and
+The initial single-file profile needs no `slop.json` and rejects `use` and
 adapters explicitly. Its commands are `check <file>` and
 `build <file> --out-dir <new-dir>`. Later package mode reads the manifest.
 Exit codes are `0` for success, `1` for source/check/example failure, `2` for
 usage or host I/O failure and `3` for an internal tool defect. Structured
 diagnostics go to stdout under `--json`; incidental logs go to stderr.
-`check` never evaluates Graft, imports adapters or writes build artifacts.
+`check` never evaluates slop-lang, imports adapters or writes build artifacts.
 
 Build validates the complete input before publishing. Initially `--out-dir`
 must not exist: stage the complete artifact set in a sibling temporary
@@ -1178,7 +1199,7 @@ output. Each successful build includes
 a revision/evidence manifest. A future overwrite mode needs an explicit atomic
 publication design, not three unrelated file writes.
 
-Build in bounded stages; the [handover](HANDOVER.md) defines the first milestone:
+Build in bounded stages; the first milestone is the pure scalar subset:
 
 1. Single-file reader/checker, pure scalar functions and checked contracts,
    emitted ES modules with source maps, and a validated JS/TS facade.
@@ -1282,7 +1303,7 @@ change incompatibly.
 
 For example, block-valued binding does not require an IIFE or mutation:
 
-```graft
+```slop-lang
 module choosing
 
 defn absolute [value: Int] -> Int ! pure
@@ -1360,7 +1381,7 @@ Names/operators are atoms.
 Lists use one ASCII space between items; canonical strings follow RFC 8785
 escaping, and no comments or line breaks occur inside a serialized node.
 `primitive` names the closed built-in operator/function set (including `div`,
-`rem`, `map`, `fold`, `at`, `vec-push`, `vec-concat` and string operations); it
+`rem`, `map`, `filter`, `filter-map`, `fold`, `at`, `vec-push`, `vec-concat` and string operations); it
 is not a user binding. `call` always means application of a named function,
 primitive or `Fn` value; `op-call` always means a direct adapter operation call
 with its explicit `(cap name)` handle; `ref` names a resolved lexical or module
@@ -1389,7 +1410,7 @@ Adding a node kind requires a view-schema version change.
 | `if true` with branches `1` and `"x"` | Same node shape | `E_TYPE` at the conflicting branch |
 
 These are paper-level mappings for implementers to turn into golden CST/view/
-type-checker fixtures. They do not claim that a Graft parser or checker exists.
+type-checker fixtures. They do not claim that a slop-lang parser or checker exists.
 For each accepted syntax fixture, tests record the source span boundaries, CST
 node kind/children, view serialization, inferred type/effects and generated
 source-map location. For each rejected fixture, they record diagnostic code,
@@ -1398,14 +1419,14 @@ a language-version or view-schema change, not just updating a golden file.
 
 ## 15. Design audit and acceptance gates
 
-The following are paper-level adversarial checks of draft 0.5, not results from
-a compiler that does not yet exist. They must become implementation fixtures.
+The following are acceptance criteria for draft 0.5, not a report of passing
+tests. Each should have an implementation fixture.
 
 | Probe | Required result |
 | --- | --- |
 | Bare `f` versus `(f)` | Function value versus exact-arity call; never an implicit call |
 | Bind the result of a nested `if` | Two-child block initializer; binding absent from initializer scope |
-| Two identical record shapes with different IDs | Nominal mismatch inside Graft; host schema validation remains structural |
+| Two identical record shapes with different IDs | Nominal mismatch inside slop-lang; host schema validation remains structural |
 | `at [1] -1` or `div 10 0` | `None`, not an exception or an unchecked element/quotient |
 | `match` handles only `Ok` | Static missing-`Err` error, even if examples only produce `Ok` |
 | Call a pure helper from `ensures` | Static contract-whitelist error, regardless of helper body |
@@ -1427,7 +1448,7 @@ a compiler that does not yet exist. They must become implementation fixtures.
 | Reuse an inspection handle after another edit | Reject stale revision; do not guess the intended target |
 | Example fails during a structural patch | No source publication; evidence identifies the failed check |
 | Run `check` on a package with adapter imports | Inspect source/interface data only; no adapter initialisers |
-| Bootstrap fails to import/register an adapter | Host setup failure; no handle and no fabricated Graft operation result |
+| Bootstrap fails to import/register an adapter | Host setup failure; no handle and no fabricated slop-lang operation result |
 | Concurrent host calls reuse a capability | No implied global ordering, locking or transaction guarantee |
 | Build fails after an earlier successful build | No new final artifact set; previous immutable generation untouched |
 
@@ -1454,7 +1475,7 @@ violations and human time per accepted task (authoring, review and repair),
 counting failed attempts in the effort total. Do not combine time and tokens
 into an arbitrary single score. Report model tokens/cost, retries, failure
 categories and learning cost separately. As a proposed go/no-go gate, require
-the lower 95% confidence bound for Graft's hidden-test completion difference
+the lower 95% confidence bound for slop-lang's hidden-test completion difference
 to exceed -5 percentage points, no critical safety violations, and at least a
 15% reduction in median human effort per accepted task with the confidence
 interval excluding zero. If there is insufficient precision, the result is

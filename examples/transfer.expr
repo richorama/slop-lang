@@ -1,0 +1,5 @@
+let debit = - (field source :pence) amount
+  let credit = + (field destination :pence) amount
+    Transfer
+      :source (with source :pence debit)
+      :destination (with destination :pence credit)

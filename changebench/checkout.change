@@ -1,0 +1,15 @@
+change checkout.quote
+  define net
+    - order.subtotal order.discount
+  define eligible
+    and order.premium (>= net 3000)
+
+  preserve when not order.premium
+  preserve when < net 3000
+  ensure when and eligible order.remote
+    = after.delivery 250
+  ensure when and eligible (not order.remote)
+    = after.delivery 0
+  ensure = after.net before.net
+  ensure = after.total (+ (+ after.net order.tax) after.delivery)
+  ensure <= after.total before.total

@@ -1,0 +1,8 @@
+{
+  "language": "0.5",
+  "modules": {
+    "checkout": "checkout.slop",
+    "pricing": "pricing.slop",
+    "shipping": "shipping.slop"
+  }
+}

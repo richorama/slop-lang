@@ -1,379 +1,231 @@
-# Learn Graft in Y Minutes
+# Learn slop-lang in Y Minutes
 
-Graft is a proposed typed, functional Lisp targeting Node—not an installed
-language. This walkthrough uses draft 0.5 of the
-[specification](spec.md). There is no compiler yet, so examples are
-design illustrations, not compiler-checked programs.
+**Six small programs and one change request.** Start with a price in pennies.
+Finish by finding a bug that passes every example. No previous Lisp required.
 
-The source style is intentionally light on brackets. It still reads into Lisp
-syntax trees: code has a regular data representation for static analysis and
-structural edits. That does not mean programs can evaluate arbitrary source.
+Open **Lessons** in the [local playground](web/README.md), or save any `slop`
+block below as `<module-name>.slop`. Each is a complete, independent program.
+From the source checkout with Node 24:
 
-## Prefix calls, with indentation for structure
-
-```graft
-module basics
-
-defn doubled [items: Vec<Int>] -> Vec<Int> ! pure
-  body
-    map items
-      fn [x: Int] -> Int ! pure
-        * x 2
-
-example "double each item"
-  = (doubled [1, 2, 3]) [2, 4, 6]
+```sh
+npm ci && npm run build
+node dist/src/cli.js test prices.slop
 ```
 
-Function calls use Lisp's prefix order: `* x 2`. Each deeper form supplies
-another argument to its parent for ordinary applications, so the canonical
-`sexp-view` is:
+## 01 · Read from the left
 
-```sexp-view
-(call (primitive map) (ref items)
-  (fn ((param x Int)) Int (effects)
-    (call (primitive *) (ref x) (int 2))))
+Put the operation first. Read `* price count` as “multiply price by count”.
+Indent by two spaces per level. A semicolon starts a comment.
+
+```slop
+module prices
+
+; Parameters have types. The arrow names the result type.
+; ! pure means no effects. The body is one expression.
+defn cost [price: Int, count: Int] -> Int ! pure
+  body
+    * price count
+
+; An example passes when its expression is true. = compares values.
+example "three coffees"
+  = (cost 250 3) 750
+
+; Parentheses put a nested call on one line. Indentation works too.
+example "coffee and a pastry"
+  = 450
+    + (cost 250 1) 200
 ```
 
-That view is a compiler/tool representation, not a second style you must write.
-Use parentheses for a small inline group, as in the example's `= (...) [...]`.
-Otherwise, indentation shows the structure. Two spaces make one block level;
-the formatter can keep it canonical.
-Special forms have explicit block rules rather than behaving like ordinary
-calls. Source parentheses enclose calls, not arbitrary layout blocks:
-`doubled` names a function value, `(doubled [3])` calls it, and `(opening-account)`
-calls a function with no arguments. `(3)` is an invalid call, not grouping.
+**Try:** Change 250 to 251 in the first example. It still type-checks. Run it to see why an example is more than a type check.
 
-Function bodies are expressions; pure functions can also be values and closures.
-Values are immutable; higher-order built-ins such as `map` and `fold` accept
-pure callbacks.
+## 02 · Bind once, choose a branch
 
-## Bindings and branches have explicit scope
+A `let` binds one name inside the indented expression below it. No reassignment.
+Both branches of `if` must return the same type. Only one runs.
 
-Each `let` binds one name and has one body expression. The name is not in scope
-in its own initializer. A block-valued initializer goes first, then the body:
+```slop
+module vouchers
 
-```graft
-module choosing
-
-defn absolute [value: Int] -> Int ! pure
+defn payable [price: Int, voucher: Int] -> Int ! pure
   body
-    let magnitude =
-      if < value 0
-        - value
-        value
-      magnitude
+    let net = - price voucher
+      if < net 0
+        0
+        net
+
+example "no cash back"
+  = (payable 300 500) 0
+
+example "keep the difference"
+  = (payable 300 50) 250
 ```
 
-`if` evaluates exactly one of its two branches; both must have the same type.
-There is no truthiness, implicit conversion, assignment or implicit return of
-`undefined`. Shadowing a visible name is an error. An unused local binding is
-also an error; if discarding a result is intentional, a wildcard match makes
-that decision explicit.
+**Try:** Replace the first branch’s 0 with "free". Follow the diagnostic back to the source. There is no conversion from String to Int.
 
-## Typed records and explicit absence
+## 03 · Update without mutation
 
-```graft
-module data
+A record has a name and typed fields. Supply each field once with `:name`.
+A dotted path reads a field. `with` produces a new value.
 
-record Account
-  id: String
-  pence: Int
+```slop
+module baskets
 
-defn opening-account [] -> Account ! pure
+record Basket
+  subtotal: Int
+  premium: Bool
+
+defn upgrade [basket: Basket] -> Basket ! pure
   body
-    Account :id "A" :pence 1000
+    with basket :premium true
 
-example "with makes a new value"
-  let original = (opening-account)
-    let updated = with original :pence 700
+example "the original is still ordinary"
+  let old = Basket :subtotal 3000 :premium false
+    let next = upgrade old
       and
-        = (field original :pence) 1000
-        = (field updated :pence) 700
+        not old.premium
+        next.premium
+        = old.subtotal next.subtotal
 ```
 
-Types are nominal: identical fields do not make two record types interchangeable.
-`Int` is arbitrary precision and becomes JavaScript `bigint`, not `number`.
-There is no null or implicit conversion. Use `Option<T>` for absence and
-`Result<T, E>` for expected errors. The record type alone does not assert that
-`pence` is nonnegative.
-Constructors require all fields exactly once. For larger records, use indented
-`:field expression` clauses; a `:field` line can instead have one child
-expression. These are field syntax, not calls to a keyword. Ordinary functions
-do not accept keyword arguments. `field` selects a statically known field;
-`with` copies a record with named replacements and cannot change its type.
+**Try:** Also set :subtotal 0 in the upgrade. Which part of the example notices?
 
-Vectors are homogeneous. `at items index` returns `Some value` or `None`,
-including for negative indices; `vec-push` and `vec-concat` build new vectors
-without mutating their inputs. Integer `div` and `rem` likewise return
-`Option<Int>` (`None` on zero divisor). Matching must cover every possible
-variant; missing and unreachable arms are errors. There is no unchecked indexing
-or division.
-For example:
+## 04 · Handle absence explicitly
 
-```graft
-module lookup
+A `Vec<Int>` contains only integers. Indexing it returns an `Option<Int>`:
+`Some` carries a value, `None` does not. A `match` must cover both.
 
-defn first-or-zero [items: Vec<Int>] -> Int ! pure
+```slop
+module menu
+
+defn first-price [items: Vec<Int>] -> Int ! pure
   body
-    match (at items 0)
-      case Some value
-        value
+    match at items 0
+      case Some price
+        price
       case None
         0
+
+example "first price"
+  = (first-price [250, 400]) 250
+
+example "empty menu"
+  = (first-price []) 0
+
+; Division also makes failure explicit.
+example "division by zero"
+  = (div 250 0) None
 ```
 
-Text uses Unicode scalars, not JavaScript UTF-16 code-unit counts. There is no
-implicit normalisation or string/number conversion:
+**Try:** Delete the None arm, including its 0. The compiler notices even if you delete the empty-menu example too.
 
-```graft
-module text
+## 05 · Pass a function, check its promise
 
-example "one scalar, two UTF-16 code units"
-  = (string-length "\ud83d\ude00") 1
+`map` calls a pure function for each item. A function’s `ensures` clause
+checks its `result` at runtime on every normal return, even inside a callback.
+`filter-map` keeps only `Some` payloads; `string-join` puts a separator between them.
 
-example "no implicit normalisation"
-  != "\u00e9" "e\u0301"
+```slop
+module sale
 
-example "explicit string concatenation"
-  = (string-append "Hello, " "Graft") "Hello, Graft"
-```
-
-## Contracts are checked, not magically proved
-
-```graft
-module contracts
-
-defn maximum [left: Int, right: Int] -> Int ! pure
-  ensures >= result left
-  ensures >= result right
-  ensures
-    or
-      = result left
-      = result right
+defn half [price: Int] -> Int ! pure
+  requires >= price 0
+  ensures <= result price
   body
-    if >= left right
-      left
-      right
+    match div price 2
+      case Some pennies
+        pennies
+      case None
+        0
 
-example "maximum"
-  = (maximum 3 8) 8
+example "half price, rounded down"
+  = (map [200, 301] half) [100, 150]
+
+example "anonymous function"
+  = [201, 302]
+    map [200, 301]
+      fn [price: Int] -> Int ! pure
+        + price 1
+
+; Produce one text value without repeatedly copying a growing prefix.
+example "list nonzero prices"
+  let labels =
+    filter-map [200, 0, 301]
+      fn [p: Int] -> Option<String> ! pure
+        if > p 0
+          Some (int-to-string p)
+          None
+    = (string-join labels ", ") "200, 301"
 ```
 
-`requires` predicates run before the body; `ensures` run on normal returns.
-Both are runtime checks and pure expressions. They are not proofs for all
-inputs. Expected invalid input should normally return `Err`, not trigger a
-precondition failure.
-Contracts use a fixed safe expression subset: data construction, local bindings,
-conditionals, matching and total primitives. They cannot call even a pure user
-helper, invoke a closure or use `map`/`fold`. This keeps obligations inspectable
-without chasing arbitrary executable code. `result` exists only in
-postconditions. Contracts apply to internal calls as well as host calls.
+**Try:** Replace the Some branch’s pennies with (+ price 1). Look for C_ENSURES. A failed contract is different from an example returning false.
 
-`cond` picks the first true test; its final `else` is mandatory. This fragment
-assumes typed `balance`, `price` and `PurchaseError` definitions in its module:
+## 06 · Separate rejection from calculation
 
-```graft
-cond
-  case < balance price
-    Err PurchaseError.InsufficientFunds
-  else
-    Ok (- balance price)
+Use `Result` for expected errors. Ordered `reject` rules return `Err` on the
+first match. Otherwise `accept` wraps its expression in `Ok`. Stable UUIDs
+identify exported declarations across edits. Money is still in pennies.
+
+```slop
+module delivery
+export fee DeliveryError
+
+enum DeliveryError
+  id "018f0000-0000-7000-8000-000000000105"
+  InvalidSubtotal
+
+defn fee [premium: Bool, subtotal: Int] -> Result<Int, DeliveryError> ! pure
+  id "018f0000-0000-7000-8000-000000000106"
+  reject DeliveryError.InvalidSubtotal when < subtotal 0
+  accept
+    if >= subtotal 5000
+      0
+      499
+
+example "ordinary delivery"
+  = (fee false 2500) (Ok 499)
+
+example "free for large orders"
+  = (fee true 5000) (Ok 0)
 ```
 
-## A complete module: transfer between immutable accounts
+**Try:** Change 5000 to 3000. Both examples still pass. What happens to an ordinary £35 basket?
 
-```graft
-module banking
-export Account Transfer TransferError transfer
+## 07 · Specify the edit
 
-record Account
-  id "018f0000-0000-7000-8000-000000000011"
-  id: String
-  pence: Int
+Now the request: **free delivery from £30 for premium customers only**.
+In the playground choose **Delivery challenge**. Start from the original
+module. The following is a separate [premium.change](examples/premium.change),
+not more source to paste into the module:
 
-record Transfer
-  id "018f0000-0000-7000-8000-000000000012"
-  source: Account
-  destination: Account
-
-enum TransferError
-  id "018f0000-0000-7000-8000-000000000013"
-  InvalidAmount
-  InvalidBalance
-  SameAccount
-  InsufficientFunds
-
-defn transfer [source: Account, destination: Account, amount: Int] -> Result<Transfer, TransferError> ! pure
-  id "018f0000-0000-7000-8000-000000000014"
-  ensures
-    match result
-      case Ok next
-        let from = field next :source
-          let to = field next :destination
-            and
-              = (field from :id) (field source :id)
-              = (field to :id) (field destination :id)
-              = (field from :pence) (- (field source :pence) amount)
-              = (field to :pence) (+ (field destination :pence) amount)
-              >= (field from :pence) 0
-              >= (field to :pence) 0
-              = (+ (field from :pence) (field to :pence))
-                (+ (field source :pence) (field destination :pence))
-      case Err _
-        true
-  body
-    let available = field source :pence
-      let target = field destination :pence
-        cond
-          case <= amount 0
-            Err TransferError.InvalidAmount
-          case or (< available 0) (< target 0)
-            Err TransferError.InvalidBalance
-          case = (field source :id) (field destination :id)
-            Err TransferError.SameAccount
-          case < available amount
-            Err TransferError.InsufficientFunds
-          else
-            Ok
-              Transfer
-                :source (with source :pence (- available amount))
-                :destination (with destination :pence (+ target amount))
-
-example "successful transfer"
-  let source = Account :id "A" :pence 1000
-    let destination = Account :id "B" :pence 250
-      match (transfer source destination 300)
-        case Ok next
-          and
-            = (field (field next :source) :pence) 700
-            = (field (field next :destination) :pence) 550
-            = (field source :pence) 1000
-        case Err _
-          false
-
-example "insufficient funds"
-  = (transfer
-      (Account :id "A" :pence 100)
-      (Account :id "B" :pence 250)
-      101)
-    (Err TransferError.InsufficientFunds)
+```change
+change fee
+  preserve rejection-policy
+  preserve when not premium
+  preserve when < subtotal 3000
+  ensure when and premium (>= subtotal 3000)
+    = after 0
+  ensure <= after before
 ```
 
-The postcondition checks identity, the precise balance changes, nonnegative
-results and conservation. It says little about which error to return, so
-examples pin down selected cases. Returning `Err` for everything would satisfy
-the postcondition but fail the success example: a partial specification remains
-partial.
+- `preserve rejection-policy` protects the ordered rejection rules.
+- `preserve when` compares the whole successful value on matching inputs.
+- `ensure` can relate old and new successful values, `before` and `after`.
+  Here those are fees, not `Ok` wrappers. A changed rejection also fails review.
 
-Nothing mutates or writes to a database. Persisting the result safely still
-requires concurrency and transaction design.
+**Try three edits:**
 
-## JavaScript and npm are first-class boundaries
+1. Leave the code alone. The examples pass, but a premium £30 basket still costs 499p to deliver.
+2. Lower the threshold for everybody. Now ordinary customers get an unintended discount.
+3. Replace the condition with `if or (>= subtotal 5000) (and premium (>= subtotal 3000))`. Keep the two branches. Run again. Then try `>` instead of `>=` at 3000.
 
-Graft compiles to JavaScript modules, with source maps and generated
-TypeScript declarations. Existing Node applications should be able to call a
-Graft module without rewriting the rest of the application:
+Reproduce the first failure from the checkout (expected exit status 1):
 
-```javascript
-import { graft } from "./generated/banking.mjs";
-
-const result = await graft.transfer(
-  { id: "A", pence: 1000n },
-  { id: "B", pence: 250n },
-  300n
-);
+```sh
+node dist/src/cli.js compare examples/delivery.slop examples/delivery.slop fee \
+  --generated --change examples/premium.change
 ```
 
-This is proposed generated output, not something runnable today. The boundary
-validates/copies data, preserves `bigint`, and returns expected business
-`Result` values. Type or contract failures are not business errors.
-For example, `Ok` is encoded as `{ tag: "Ok", value: ... }`, while `Err` is
-`{ tag: "Err", error: ... }`. `None` is `{ tag: "None" }`, not `null`, and
-`Unit` is `{ tag: "Unit" }`, not `undefined`. Every facade call returns a
-Promise; invalid inputs reject it rather than throwing synchronously.
-
-Host objects must have exactly the expected own data properties. Accessors,
-class instances, cyclic objects, sparse arrays, extra fields and malformed
-Unicode strings are rejected. Inputs and outputs are detached copies: mutating
-a host object cannot change an existing Graft value. `42` is never converted
-to `42n` automatically. Fractional-number APIs and JS callbacks are outside
-the initial interop subset.
-
-An npm package connects through a typed adapter interface with explicit effects.
-The host provides its capability; writing an effect name does not grant
-authority. The first profile trusts Node packages and adapter code. A typed
-wrapper is **not** a sandbox, and Graft cannot promise that foreign code is
-pure or harmless.
-
-For example, these are two separate modules:
-
-```graft
-module adapters
-export slugs
-
-defadapter slugs
-  id "018f0000-0000-7000-8000-000000000006"
-  operation make [text: String] -> String
-```
-
-```graft
-module articles
-use adapters [slugs]
-export make-slug
-
-defn make-slug [service: Cap<slugs>, text: String] -> Result<String, ForeignError> ! [slugs.make]
-  id "018f0000-0000-7000-8000-000000000007"
-  body
-    slugs.make service text
-```
-
-The host explicitly loads trusted JavaScript and binds its operation table
-to the generated interface descriptor. The specified `bindAdapter` runtime API
-creates an opaque handle; source cannot construct one. Implementing this API
-is deferred to the adapter milestone; no runtime package exists today.
-The host supplies that handle as `service` to `graft["make-slug"]`.
-An effect annotation does not grant authority. Handles cannot be put in
-records, returned, locally aliased or captured by closures.
-
-`slugs.make` returns `Ok text` for a valid result, or `Err ForeignError.Rejected`
-for a thrown/rejected operation and `Err ForeignError.InvalidOutput` for bad
-returned data. Business results stay nested: an operation returning
-`Result<T, E>` has an effective result of `Result<Result<T, E>, ForeignError>`.
-Neither foreign errors nor business errors absorb contract/resource failures.
-Calls within one invocation run sequentially, with no automatic retries or
-rollback. Separate host invocations may interleave; a handle is not a lock.
-Bootstrap failures are host setup errors, not operation `Result` values.
-
-## Safety is explicit, not unlimited
-
-The checker covers all declarations, even unused ones, and all branches.
-Calling a helper requires its declared effects, not just the effects its
-current body happens to use. `check` and `build` do not execute source examples
-or adapter initialisers; `test` runs pure examples separately.
-
-Pure does not mean terminating or cheap. Every invocation shares finite fuel
-and size/depth limits across calls, contracts and primitives. A huge integer
-operation can fail a resource check before allocation. Fuel cannot stop trusted
-JavaScript that loops forever; hard deadlines require supervised execution.
-A postcondition failure cannot undo an already completed external action.
-
-## Code as data, and agent edits
-
-The layout reader produces a lossless concrete syntax tree with source spans.
-The formatter and structural editor use it; the checker lowers it to a typed
-core IR with mappings back to source. An agent can inspect a focused function
-interface, replace an expression by a revision-bound
-tree edit and get exact diagnostics—rather than regenerate and resend an entire
-file. The canonical `sexp-view` is useful for inspection, not as patch input.
-An interface inspection includes the full contracts and effects, not a lossy
-summary presented as the whole obligation. A body edit cannot quietly weaken
-a contract. Stale revisions and failing examples prevent patch publication.
-
-There are no user macros or runtime `eval` in the first version. This keeps
-ordinary syntax inspectable without opening an unrestricted code-execution
-escape hatch.
-
-The real test is not whether this has fewer brackets. Compare total tokens,
-retries and regressions per successfully validated change against TypeScript
-with equivalent validation/structural tools and an existing typed Lisp, with
-correctness held constant. None of those gains has been measured yet.
+This contract is about **one transition**, not every future call. Generated
+inputs give evidence, not proof. [Review the fix with the CLI](design/changes.md),
+[build a sample app](examples/README.md), or continue with the
+[extended banking and JavaScript walkthrough](design/walkthrough.md).

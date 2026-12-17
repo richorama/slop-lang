@@ -1,20 +1,48 @@
 {
-  "name": "graft-compiler",
-  "version": "0.5.0-stage1",
+  "name": "slop-lang",
+  "version": "0.5.0-stage2.4",
   "private": true,
   "type": "module",
-  "description": "Graft draft 0.5 Stage 1 transpiler and tooling",
+  "description": "Typed business logic and executable change contracts for browsers and Node.js",
   "bin": {
-    "graft": "./dist/src/cli.js"
+    "slop-lang": "./dist/src/cli.js",
+    "slop": "./dist/src/cli.js"
   },
   "scripts": {
     "build": "tsc",
+    "bench:builders": "npm run build && node bench/builders.mjs",
+    "bench:quotes": "npm run build && node bench/quotes.mjs",
+    "bench:mutations": "npm run build && node bench/mutations.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test dist/test/*.test.js",
-    "clean": "rm -rf dist"
+    "test": "npm run site && node --check web/app.js && node --check web/worker.js && node --test dist/test/*.test.js test/playground.test.mjs",
+    "clean": "rm -rf dist",
+    "changebench": "npm run build && node changebench/run.mjs && node changebench/run.mjs --task 002",
+    "bench:changes": "npm run build && node bench/changes.mjs",
+    "demo": "npm run build && node dist/src/cli.js demo",
+    "prepack": "npm run clean && npm run build",
+    "preview": "node scripts/preview.mjs",
+    "site": "npm run build && node scripts/site.mjs",
+    "playground": "npm run site && python3 -m http.server 4173 --bind 127.0.0.1 --directory dist/site"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist/src/*.js",
+    "hosts",
+    "AGENTS.md",
+    "examples",
+    "changebench/checkout.change",
+    "changebench/checkout.json",
+    "changebench/premium.change",
+    "changebench/premium.expr",
+    "changebench/promotion/checkout.change",
+    "changebench/promotion/orders.json",
+    "CHANGELOG.md"
+  ]
 }

@@ -1,0 +1,26 @@
+change checkout.quote
+  define percent
+    match div (* order.subtotal 15) 100
+      case Some pennies
+        pennies
+      case None
+        0
+  define capped
+    if > percent 2000
+      2000
+      percent
+  define wins
+    and order.premium (> capped order.discount)
+  define surcharge
+    if order.remote
+      250
+      0
+
+  preserve when not wins
+  ensure when wins
+    = after.net (- order.subtotal capped)
+  ensure when wins
+    if >= after.net 3000
+      = after.delivery surcharge
+      = after.delivery (+ 299 surcharge)
+  ensure = after.total (+ (+ after.net after.delivery) order.tax)

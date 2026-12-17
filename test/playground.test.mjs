@@ -1,0 +1,64 @@
+// Exercise the actual static build, including its portable compiler imports.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { library } from '../dist/site/library.js';
+import { run } from '../dist/site/run.js';
+import { compare } from '../dist/src/edit.js';
+
+// Node has no blob module imports. Use a data URL with the same runtime.
+const runtime = new URL('../dist/site/slop-runtime.mjs', import.meta.url).href;
+function load(mjs) {
+  const js = mjs.replace('"./slop-runtime.mjs"', JSON.stringify(runtime));
+  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
+}
+const { challenge, lessons, apps } = library;
+for (const item of [...lessons, ...apps]) {
+  test(`playground: ${item.title}`, async () => {
+    const data = await run(item, item.source, item.fields?.map(([, v]) => String(v)), load);
+    assert.ok(data.examples?.length, JSON.stringify(data.diagnostics));
+    assert.ok(data.examples.every(e => e.outcome === 'pass'));
+    assert.equal(data.error, undefined);
+    if (item.fn) {
+      assert.equal(data.value.tag, 'Ok');
+      assert.match(data.dts, /SlopModuleFacade/);
+    }
+  });
+}
+
+test('playground: browser and CLI agree on missing, overbroad, off-by-one, policy and corrected edits', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'slop-playground-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const candidate = join(dir, 'delivery.slop');
+  for (const [source, expected] of [
+    [challenge.source, false],
+    [challenge.source.replace('5000', '3000'), false],
+    [challenge.fixed.replace('>= subtotal 3000', '> subtotal 3000'), false],
+    [challenge.fixed.replace('< subtotal 0', '<= subtotal 0'), false],
+    [challenge.fixed, true],
+  ]) {
+    await writeFile(candidate, source);
+    const cli = await compare('examples/delivery.slop', candidate, 'fee', '--generated', 'examples/premium.change');
+    const { review, examples } = await run(challenge, source, [], load);
+    assert.ok(examples.every(e => e.outcome === 'pass'));
+    assert.equal(review.ok, expected);
+    const { digest, ...contract } = cli.contract;
+    assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });
+  }
+});
+
+test('playground: report bad source, incompatible edits, invalid input and ordinary business rejection separately', async () => {
+  const source = challenge.source.replace('499', '"bad"');
+  const broken = await run(challenge, source, [], load);
+  assert.ok(broken.diagnostics.some(d => d.code === 'E_TYPE' && d.span.startLine === 14));
+  assert.equal(broken.mjs, undefined);
+  const changed = await run(challenge, challenge.fixed.replace('module delivery', 'module renamed'), [], load);
+  assert.match(changed.error, /signature/);
+  const split = apps.find(item => item.id === 'split');
+  const badInput = await run(split, split.source, ['10.5', '1'], load);
+  assert.match(badInput.error, /whole number/);
+  const empty = await run(split, split.source, ['1000', '0'], load);
+  assert.equal(empty.value.error.tag, 'EmptyTable');
+});

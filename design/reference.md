@@ -1,0 +1,159 @@
+# Compiler reference
+
+This experimental draft 0.5 Stage 2 compiler emits standalone ES modules,
+source maps, TypeScript declarations and a build manifest. It requires no
+runtime dependencies. Use Node.js 24 and `npm ci` for development. See
+[spec.md](../spec.md) for the wider draft and [learn.md](../learn.md) for examples.
+
+```bash
+# Type-check compiler sources
+npm run typecheck
+
+# Full compiler suite
+npm test
+
+# Run the CLI directly against the arithmetic fixture
+node dist/src/cli.js check examples/arithmetic.slop --json
+node dist/src/cli.js sexp-view examples/arithmetic.slop
+node dist/src/cli.js build examples/arithmetic.slop --out-dir /tmp/slop-lang-arith-out --json
+
+# Run the emitted module directly with Node (standalone, no compiler dependency)
+node --enable-source-maps -e '
+  import("/tmp/slop-lang-arith-out/arithmetic.mjs").then(async ({ slop }) => {
+    console.log("double(9007199254740993n) =", await slop.double(9007199254740993n));
+  });
+'
+```
+
+### Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success (including the expected rejection within `demo`) |
+| `1` | Failed check, example, challenge or review (including review input errors) |
+| `2` | CLI usage error, build/check I/O error (`E_IO`), or existing `--out-dir` (`E_OUTPUT_EXISTS`) |
+| `3` | Internal compiler defect (`E_INTERNAL`) |
+
+Under `--json`, structured diagnostics and results are emitted to `stdout`. `slop-lang check` is strictly static and never executes slop-lang code or writes build artifacts.
+
+## App builds
+
+`slop build FILE --app FUNCTION --out-dir NEW_DIR` packages one exported
+function. For a directory use `slop build PACKAGE --app MODULE.FUNCTION
+--out-dir NEW_DIR`. Example from the checkout:
+
+```sh
+node dist/src/cli.js test examples/commerce
+node dist/src/cli.js build examples/commerce --app checkout.quote --out-dir quote-app
+```
+
+This is a **stateless** call, not a session or a state-machine driver. Each
+call enters the ordinary checked facade with a fresh budget. The compiler
+does not execute examples during `build`. The manifest's `app` object names
+`entry`, `browser` and `server`; all app files are hashed as artifacts.
+No compiler, npm install, source maps or type declarations are needed at run
+time. For custom UIs and services use the ordinary library build instead:
+load `import { slop } from './checkout.mjs'` in an ES module and `await
+slop.quote(order)` with JS `bigint` fields. Keep all `.mjs` siblings together.
+
+### Browser
+
+Upload the **contents of `quote-app/public/`** to a static host, including
+`modules/`. Use HTTP(S) and a JavaScript MIME type for `.mjs`. Relative paths
+work under a GitHub Pages project subdirectory. Use a modern browser with
+modules, BigInt and JSON.parse reviver `context.source` for numeric literals.
+On older engines use tagged integers to avoid rounding. The form starts with
+an editable argument shape, not necessarily a valid business input. For example:
+
+```json
+[{"subtotal":3500,"discount":500,"tax":600,"premium":true,"remote":true,"blocked":false}]
+```
+
+**Run locally** executes in the tab without a backend. All compiled modules
+in the package are public if you publish this directory, not just the selected
+function. Do not include private rules. Use a server to make authoritative
+decisions. This runner is separate from the compiler playground.
+
+### Node HTTP
+
+Copy the **whole output directory** and start `node quote-app/server.mjs`
+with Node 24. The server imports the same modules from `public/` but does
+not serve any static files. Defaults: `HOST=127.0.0.1`, `PORT=3000`.
+
+```sh
+curl -H 'Content-Type: application/json' http://127.0.0.1:3000/invoke \
+  -d '[{"subtotal":3500,"discount":500,"tax":600,"premium":true,"remote":true,"blocked":false}]'
+```
+
+`POST /invoke` accepts a UTF-8 JSON array of positional arguments (use `[]`
+for zero parameters). Both hosts limit input to 1 MiB. Use the facade's record,
+array and tagged shapes. Int inputs are safe decimal integer literals without
+fraction or exponent, or `{"$int":"9007199254740993"}`. Strings of digits are
+still strings. Every Int in the output is tagged, even small ones.
+
+```json
+{"ok":true,"value":{"tag":"Ok","value":{"net":{"$int":"3000"},"delivery":{"$int":"549"},"total":{"$int":"4149"}}}}
+```
+
+| HTTP | Meaning |
+| --- | --- |
+| 200 | Returned a Slop value, including a domain rejection such as `Err(Blocked)`. |
+| 400 | Invalid JSON, integer, UTF-8, argument array, arity or facade type. |
+| 404 / 405 / 413 / 415 | Wrong route, wrong method, oversized body or wrong media type. |
+| 422 | Failed precondition or runtime resource limit. |
+| 500 | Failed postcondition or internal error. |
+
+Errors use `{"ok":false,"code":"B_TYPE"}` or another stable code, not an
+exception trace. The browser displays the same response envelope. These are
+preview hosts for trusted workloads, not a public production service. The
+HTTP adapter provides no authentication, TLS, rate limiting or isolation.
+Budgeted Slop execution still runs on the browser main thread or Node event
+loop. For long-running operations use a worker in a custom host.
+
+## Implemented language profile
+
+- **Declarations:** `module <name>`, `export <name>...`, `defn <name> [params] -> <ReturnType> ! pure`
+- **Clauses:** optional canonical lower-case UUID `id "..."` (required on exported `defn`), zero or more `requires`, zero or more `ensures` (with `result` in scope), `body` or an experimental decision (`reject` clauses and `accept`)
+- **Scalar types:** `Int` (arbitrary-precision `bigint`, bounded by `maxIntBits`), `Bool` (`boolean`), `String` (Unicode scalar strings, bounded by `maxStringScalars`)
+- **Expressions:** integer/boolean/RFC 8259 string literals, inline and block-valued `let`, `if` (strictly `Bool` condition, lazy branches), direct forward/recursive named calls, `(f)` zero-argument calls, pure closures and named function values
+- **Data and control:** immutable `record` / `enum`, `field` (or dotted local paths), `with`, `Unit`, `Option`, `Result`, `Vec`, `match`, `cond`, `map`, `filter`, `filter-map`, `fold`, `div`, `rem` and executable `example` assertions.
+- **Primitives:** `+`, `-` (unary & binary), `*`, `<`, `<=`, `>`, `>=`, `=`, `!=`, `not`, `and`, `or` (≥2 args, short-circuiting), `string-length` (Unicode scalar count), `string-append`, `string-join`, `int-to-string`, `int-abs`, `int-min`, `int-max`, `int-sqrt`
+- **Runtime guarantees:** frozen `slop` ES module facade with async-only methods (never throws synchronously), exact arity & runtime type validation (`B_ARITY`/`B_TYPE`), internal & external contract enforcement (`C_REQUIRES`/`C_ENSURES` without leaking input values), shared invocation-scoped fuel/depth/size budgets (`R_FUEL`/`R_DEPTH`/`R_SIZE`) with O(1) V8 `BigInt` preflight, and UTF-16-column Source Map v3 without embedded `sourcesContent`.
+- **Reproducible builds:** atomic sibling-directory staging + lockfile; the destination must not already exist (`E_OUTPUT_EXISTS`), byte-for-byte deterministic output, and honest `build-manifest.json` evidence (`static: "pass"`, `examples: "not-run"`, `integration: "not-run"`).
+
+Use single-line function headers and two-space indentation. Contract predicates
+use a restricted pure expression subset: no calls to user functions; `result`
+is available in `ensures`. For experimental editing features see [review](review.md) and
+[change contracts](changes.md); they are not a stable language specification.
+
+## Headless replay
+
+`slop simulate <file|package-dir> <events.json> [--module NAME]` checks the
+project and selects the unique module exporting `init [] -> S`, `update [S, E]
+-> S`, `view [S] -> V`. Specify the module name if ambiguous. The four S
+positions must agree by language type, including nominal identity. See
+[alerts](../examples/alerts.slop) and its [input](../examples/alerts.json).
+
+The host reads an array of events in facade representation. Use plain safe
+integer literals or `{"$int":"-123"}` for Int. Output uses the latter form.
+The host calls `init`, then `view`, then `update` and `view` per event. Each
+call uses a fresh ordinary facade budget, including boundary checks. Nothing
+reads a clock or generates events. This is not a limit on the whole input
+file or total replay time. Use trusted local data. No examples run.
+
+Stdout is newline-delimited JSON: `{step, view}` at step 0 and after each
+successful update, then `{ok, exitCode, module, revision, events}` on success.
+For runtime failure, the terminal record includes `ok: false`, `phase`,
+`step`, `outcome` and `failureCode`; earlier frames are only partial results.
+Invalid programs, protocols or input files can fail before any frame.
+
+## Example fuel
+
+`slop test <file|package-dir> --fuel [--json]` opts into a fresh trace per
+example. `fuel.used` counts successful charges, including work inside callees.
+`fuel.denied` on exhaustion reports the next request and location separately.
+`hotspots` are the top three locations by direct ticks, with the last twelve
+function/lambda entry locations on the first observed path to each. Ties
+follow execution order. `maxVectorLength` and `maxStringScalars` are the
+largest constructed lengths observed, not bytes or peak live memory.
+Tracing does not change limits, test outcomes, or normal `test` output.

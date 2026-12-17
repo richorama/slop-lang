@@ -1,0 +1,43 @@
+module fares
+export FareError fare
+
+enum FareError
+  id "018f0000-0000-7000-8000-000000000504"
+  InvalidAge
+  InvalidSpend
+
+; A bus ride costs 250p, or 125p for under-16s. Daily cap: 600p.
+defn fare [age: Int, spent: Int] -> Result<Int, FareError> ! pure
+  id "018f0000-0000-7000-8000-000000000505"
+  ensures
+    match result
+      case Ok price
+        and (>= price 0) (<= (+ price spent) 600)
+      case Err _
+        true
+  reject FareError.InvalidAge when < age 0
+  reject FareError.InvalidSpend when or (< spent 0) (> spent 600)
+  accept
+    let price =
+      if < age 16
+        125
+        250
+      let remaining = - 600 spent
+        if < remaining price
+          remaining
+          price
+
+example "last child fare"
+  = (fare 15 0) (Ok 125)
+
+example "first adult fare"
+  = (fare 16 0) (Ok 250)
+
+example "only pay up to the daily cap"
+  = (fare 32 550) (Ok 50)
+
+example "already capped"
+  = (fare 12 600) (Ok 0)
+
+example "bad data is not a free ride"
+  = (fare 32 601) (Err FareError.InvalidSpend)

@@ -1,18 +1,24 @@
-# Coding agent handover: build the first Graft transpiler
+# Coding agent handover: slop-lang
 
-Start in `~/code/graft`. [spec.md](spec.md) draft 0.5 is the authoritative
+The Stage 2 compiler, multi-module examples and two paired ChangeBench tasks
+are implemented. See [README](README.md) for current commands and
+[ChangeBench](changebench/README.md) for evaluation limits. The brief below
+describes the historical first slice.
+
+## Original brief
+
+Start in `~/code/slop-lang`. [spec.md](spec.md) draft 0.5 is the authoritative
 language design; [learn.md](learn.md) shows the intended source style.
-This repository contains a design only. There is no compiler, build, npm package
-or runtime yet.
+
 
 ## Deliverable
 
-Implement a first vertical slice in TypeScript: **`.graft` source → lossless
+Implement a first vertical slice in TypeScript: **`.slop` source → lossless
 span-bearing CST → resolved typed core IR → runnable JavaScript ES module**.
 The first demo must be imported by an ordinary Node program, not executed via
 an interpreter or a loader that compiles it on import. Emit `.mjs`, a source map
 and a matching TypeScript declaration for each generated module, plus the
-shared `graft-runtime.mjs` and its declaration. Keep emitted modules and runtime
+shared `slop-runtime.mjs` and its declaration. Keep emitted modules and runtime
 helpers independent of the compiler.
 
 Start with one source file and `check <file>` / `build <file> --out-dir <new-dir>`.
@@ -41,7 +47,7 @@ or create a remote. Prefer `node:test` and no runtime dependencies.
   even uncalled/private ones. Check the `requires`/`ensures` subset against its
   own whitelist, including `result` scope and no user calls, even pure ones.
 - Emit synchronous pure functions internally and the documented Promise-based
-  `graft` facade. Keep integers as JS `bigint`, not `number`. Check host inputs
+  `slop` facade. Keep integers as JS `bigint`, not `number`. Check host inputs
   and exact arity at runtime; wrong inputs and failed contracts must reject
   distinctly. No facade input error may throw synchronously. Apply contracts
   on internal calls too, with postconditions skipped after terminal failure.
@@ -79,7 +85,7 @@ budget profile; generated output is excluded from revision hashing.
 
 Use the following as the first executable fixture (the IDs are sample values):
 
-```graft
+```slop-lang
 module arithmetic
 export double
 
@@ -92,10 +98,10 @@ defn double [value: Int] -> Int ! pure
 ```
 
 ```javascript
-import { graft } from "./generated/arithmetic.mjs";
+import { slop } from "./generated/arithmetic.mjs";
 
 const value = 9007199254740993n;
-if (await graft.double(value) !== 18014398509481986n) {
+if (await slop.double(value) !== 18014398509481986n) {
   throw new Error("BigInt round-trip was not exact");
 }
 ```
@@ -117,7 +123,7 @@ if (await graft.double(value) !== 18014398509481986n) {
    identify both declarations for duplicate names/IDs.
 3. Check that the generated declaration describes the same public Promise API
    as the JavaScript. Exercise a source map through Node so a failing call can
-   be traced back to the `.graft` source, not just generated JS. Compile a host
+   be traced back to the `.slop` source, not just generated JS. Compile a host
    `.mts` consumer with valid uses and expected type errors, including a
    hyphenated exported function name and a mistaken synchronous result.
    Include non-ASCII text before a mapped location to catch offset mistakes.

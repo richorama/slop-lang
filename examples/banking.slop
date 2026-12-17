@@ -1,0 +1,65 @@
+module banking
+export Account Transfer TransferError transfer
+
+record Account
+  id "018f0000-0000-7000-8000-000000000011"
+  id: String
+  pence: Int
+
+record Transfer
+  id "018f0000-0000-7000-8000-000000000012"
+  source: Account
+  destination: Account
+
+enum TransferError
+  id "018f0000-0000-7000-8000-000000000013"
+  InvalidAmount
+  InvalidBalance
+  SameAccount
+  InsufficientFunds
+
+defn transfer [source: Account, destination: Account, amount: Int] -> Result<Transfer, TransferError> ! pure
+  id "018f0000-0000-7000-8000-000000000014"
+  ensures
+    match result
+      case Ok next
+        let from = field next :source
+          let to = field next :destination
+            and
+              = (field from :id) (field source :id)
+              = (field to :id) (field destination :id)
+              = (field from :pence) (- (field source :pence) amount)
+              = (field to :pence) (+ (field destination :pence) amount)
+              >= (field from :pence) 0
+              >= (field to :pence) 0
+              = (+ (field from :pence) (field to :pence))
+                (+ (field source :pence) (field destination :pence))
+      case Err _
+        true
+  reject TransferError.InvalidAmount when <= amount 0
+  reject TransferError.InvalidBalance when or (< (field source :pence) 0) (< (field destination :pence) 0)
+  reject TransferError.SameAccount when = (field source :id) (field destination :id)
+  reject TransferError.InsufficientFunds when < (field source :pence) amount
+  accept
+    Transfer
+      :source (with source :pence (- (field source :pence) amount))
+      :destination (with destination :pence (+ (field destination :pence) amount))
+
+example "successful transfer"
+  let source = Account :id "A" :pence 1000
+    let destination = Account :id "B" :pence 250
+      match (transfer source destination 300)
+        case Ok next
+          and
+            = (field (field next :source) :pence) 700
+            = (field (field next :destination) :pence) 550
+            = (field source :pence) 1000
+        case Err _
+          false
+
+example "insufficient funds"
+  = (transfer
+      (Account :id "A" :pence 100)
+      (Account :id "B" :pence 250)
+      101)
+    (Err TransferError.InsufficientFunds)

@@ -1,0 +1,20 @@
+import { run } from './run.js';
+import { library } from './library.js';
+
+// The CLI writes two files. A fresh module worker executes the same JS from
+// memory, with the runtime import resolved relative to this project site.
+async function importModule(mjs) {
+  const runtime = new URL('./slop-runtime.mjs', import.meta.url).href;
+  const js = mjs.replace('"./slop-runtime.mjs"', JSON.stringify(runtime)).replace(/^\/\/# sourceMappingURL=.*$/m, '');
+  const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
+  try { return await import(url); } finally { URL.revokeObjectURL(url); }
+}
+
+self.onmessage = async ({ data: { id, source, inputs } }) => {
+  const item = [library.challenge, ...library.lessons, ...library.apps].find(entry => entry.id === id);
+  try {
+    self.postMessage(await run(item, source, inputs, importModule));
+  } catch (error) {
+    self.postMessage({ error: error.message });
+  }
+};
