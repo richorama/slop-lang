@@ -608,3 +608,26 @@ defn sizes [s: String] -> Vec<Int> ! pure
   assert.deepEqual(await parts("a*b*c", "*"), ["a", "*", "b", "*", "c"]);
   await assert.rejects(parts("a*b*c*", "*"), { code: "R_SIZE" });
 });
+
+test("string-utf8-length counts encoded bytes with fuel and integer limits", async t => {
+  const src = `module encoded
+export bytes
+
+defn bytes [s: String] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000928"
+  body
+    string-utf8-length s
+`;
+  const normal = await compileAndLoad(src);
+  t.after(normal.cleanup);
+  for (const s of ["", "\0\x7f", "\x80\u07ff", "\u0800\uffff", "\u{10000}\u{10ffff}", "é", "e\u0301", "🌍\r\n"]) {
+    assert.equal(await normal.slop.bytes(s), BigInt(Buffer.byteLength(s)));
+  }
+  const small = await compileAndLoad(src, { ...DEFAULT_PROFILE, maxIntBits: 3 });
+  t.after(small.cleanup);
+  assert.equal(await small.slop.bytes("🌍界"), 7n);
+  await assert.rejects(small.slop.bytes("🌍🌍"), { code: "R_SIZE" });
+  const tight = await compileAndLoad(src, { ...DEFAULT_PROFILE, maxFuel: 100 });
+  t.after(tight.cleanup);
+  await assert.rejects(tight.slop.bytes("a".repeat(70)), { code: "R_FUEL" });
+});

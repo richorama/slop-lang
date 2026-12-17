@@ -89,3 +89,17 @@ and compilation to 673,344 ticks. The 12,147-byte seed self-build took
 indentation mismatches across 3,623 tokens in 11 files plus targeted cases.
 These are **not** full lexer equivalence checks: spacing conventions still
 matter, and we have not compared token kinds, spans, trivia or diagnostics.
+
+### Finding 4: scalar counts cannot recover byte offsets
+
+The reference lexer reports half-open, zero-based UTF-8 byte ranges, but
+one-based Unicode scalar columns. The raw string literal `"🌍"` occupies
+three columns and six bytes. With scalar splitting and equality but no
+numeric scalar value, Slop could not cheaply distinguish UTF-8 widths.
+
+**Decision:** add `string-utf8-length` rather than expose host encodings or
+change `string-length`. The checked runtime counts without allocating the
+encoded bytes; the standalone seed uses `TextEncoder` (Node and browsers).
+Tests compare boundary values for all four widths with Node's byte count,
+including decomposed text, and check the fuel and integer limits. This is
+also useful for byte-limited fields and message framing outside compilers.

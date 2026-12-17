@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New reserved primitive `string-utf8-length text` counts encoded bytes,
+  distinct from `string-length` (Unicode scalars). Rename conflicting bindings.
 - `npm run bootstrap` verifies a self-compiling Slop subset and writes the
   standalone compiler to `dist/seed.mjs`. See `bootstrap/README.md` in the
   source archive. The regular CLI still uses the TypeScript compiler.

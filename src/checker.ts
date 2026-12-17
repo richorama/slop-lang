@@ -2222,6 +2222,7 @@ export function checkModule(
         return checkFixed([T_STRING, T_STRING], { kind: "Vec", element: T_STRING });
       case "string-join":
         return checkFixed([{ kind: "Vec", element: T_STRING }, T_STRING], T_STRING);
+      case "string-utf8-length":
       case "string-length":
         return checkFixed([T_STRING], T_INT);
       case "string-append":

@@ -86,7 +86,7 @@ export function formatType(t: SlopType): string {
 export const PRIMITIVES = [
   "+", "-", "*", "div", "rem", "<", "<=", ">", ">=", "=", "!=", "not", "and", "or",
   "int-abs", "int-min", "int-max", "int-sqrt", "int-to-string",
-  "string-length", "string-append", "string-join", "string-split", "string-segments",
+  "string-length", "string-utf8-length", "string-append", "string-join", "string-split", "string-segments",
   "length", "at", "vec-push", "vec-concat", "map", "filter", "filter-map", "fold",
 ] as const;
 export type PrimitiveOp = typeof PRIMITIVES[number];

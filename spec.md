@@ -430,9 +430,18 @@ with integer division/remainder truncated toward zero (satisfying
 takes one Bool; `and`/`or` take at least two Bools and short-circuit left to
 right. There is no implicit truthiness or unchecked division.
 `string-length` takes one `String` and returns its Unicode scalar count as
-`Int`; `string-append` takes two Strings and returns a String. String equality
+`Int`. `string-utf8-length` takes one `String` and returns the length in bytes
+of its UTF-8 encoding as `Int`, without adding a BOM (`"🌍"` has length 1
+and UTF-8 length 4). `string-append` takes two Strings and returns a String. String equality
 is exact scalar-sequence equality, with no Unicode normalisation. All strings
 are well-formed Unicode, including those received from the host.
+`string-split text separator` and `string-segments text delimiters` both take
+two Strings and return `Vec<String>`. Split uses non-overlapping literal matches
+left to right and preserves empty fields; an empty separator instead returns
+one element per Unicode scalar. Segments treats its second argument as a set
+of scalars and emits each delimiter separately, preserving maximal nonempty
+runs between them. Joining these segments with `""` recovers the original
+text. Segmenting empty text always yields `[]`.
 `string-join parts separator` takes `Vec<String>, String` and inserts the
 separator only between adjacent parts. Empty input yields `""`. `int-to-string`
 returns canonical signed base-ten text (zero is `"0"`, no leading plus or zeros).
@@ -973,7 +982,10 @@ integer primitives and `ceil(left-bit-length * right-bit-length / 4096)` for
 multiplication, `div` and `rem`. `vec-push` and `vec-concat` preflight the
 resulting length against the vector length limit and charge one tick per copied
 element; `string-length` charges one tick when internal strings cache their
-Unicode scalar count (otherwise one tick per scalar). Integer
+Unicode scalar count (otherwise one tick per scalar). `string-utf8-length`
+charges 1 + input scalar count. `string-segments` charges 1 + scalar counts
+of both arguments + number of emitted elements. `string-split` charges the
+same plus one tick for the vector preflight. Integer
 construction/validation, structural equality and collection operations must use
 similarly explicit formulae. A runtime may reject before reaching the configured
 limit, but cannot silently omit a charge.

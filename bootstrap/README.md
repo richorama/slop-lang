@@ -85,7 +85,7 @@ fixtures. The ordinary CLI remains the reference implementation.
   lists and deeply nested expressions still have finite budgets.
 - `Int` as JS bigint, `Bool`, JSON strings, scalar equality, arithmetic
   (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-segments`, `string-join`,
-  `string-append`, `string-length`, `length`, `at` in the pattern above,
+  `string-append`, `string-length`, `string-utf8-length`, `length`, `at` in the pattern above,
   `vec-push`, `map`, `filter` and `fold` with named functions.
 - No static checking in the seed itself. It erases types, uses synchronous
   functions, and lacks the regular facade validation, structural equality,

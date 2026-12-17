@@ -323,7 +323,8 @@ defn prelude [] -> String ! pure
         let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x];"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a);"
             let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
-              string-join [split, text, vec, loops, parts] "\n"
+              let bytes = "const _string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"
+                string-join [split, text, vec, loops, parts, bytes] "\n"
 
 defn compile [source: String] -> String ! pure
   id "018f0000-0000-7000-8000-000000000912"

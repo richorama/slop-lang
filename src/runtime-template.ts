@@ -907,6 +907,19 @@ export function strLen(budget, s, declarationId, location) {
   return BigInt(s.scalars);
 }
 
+export function strUtf8Len(budget, s, declarationId, location) {
+  chargeFuel(budget, 1 + s.scalars, declarationId, location);
+  // Validated scalar sequences: count bytes without allocating a byte array.
+  let bytes = 0;
+  for (const ch of s.value) {
+    const cp = ch.codePointAt(0);
+    bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+  }
+  const n = BigInt(bytes);
+  checkIntPreflight(budget, n, declarationId, location);
+  return n;
+}
+
 export function strAppend(budget, a, b, declarationId, location) {
   const total = a.scalars + b.scalars;
   if (total > budget.maxStringScalars) {
