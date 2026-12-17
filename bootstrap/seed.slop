@@ -123,7 +123,7 @@ defn advance [c: Cursor, raw: String] -> Cursor ! pure
 ; Line numbers are implicit in row order, including blank lines.
 record Index
   next: Int
-  rows: Vec<Vec<Token>>
+  tokens: Vec<Token>
 
 defn locate-line [index: Index, text: String] -> Index ! pure
   body
@@ -131,12 +131,16 @@ defn locate-line [index: Index, text: String] -> Index ! pure
       let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
         let end = fold advance begin s.words
           let next = + index.next (+ 1 (string-utf8-length text))
-            Index :next next :rows (vec-push index.rows end.tokens)
+            Index :next next :tokens end.tokens
+
+defn row-tokens [index: Index] -> Vec<Token> ! pure
+  body
+    index.tokens
 
 defn locate [source: String] -> Vec<Vec<Token>> ! pure
   body
-    let index = fold locate-line (Index :next 0 :rows []) (string-split source "\n")
-      index.rows
+    let rows = vec-scan locate-line (Index :next 0 :tokens []) (string-split source "\n")
+      map rows row-tokens
 
 defn present [row: Line] -> Bool ! pure
   body
@@ -374,7 +378,7 @@ defn prelude [] -> String ! pure
     let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
         let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x];"
-          let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a);"
+          let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
             let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
               let bytes = "const _string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"
                 string-join [split, text, vec, loops, parts, bytes] "\n"

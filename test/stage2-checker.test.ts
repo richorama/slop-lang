@@ -449,3 +449,22 @@ example "wrong elements"
   = (string-join [1] ",") "1"
 `).includes("E_TYPE"));
 });
+
+test("vec-scan requires an accumulator-preserving callback and is forbidden in contracts", () => {
+  const header = `module totals
+
+defn add [a: Int, x: Int] -> Int ! pure
+  body
+    + a x
+`;
+  assert.ok(errorCodes(`${header}
+example "inconsistent seed type"
+  = (length (vec-scan add false [1])) 1
+`).includes("E_TYPE"));
+  assert.ok(errorCodes(`${header}
+defn f [xs: Vec<Int>] -> Int ! pure
+  requires = (length (vec-scan add 0 xs)) 0
+  body
+    length xs
+`).includes("E_CONTRACT_FORM"));
+});

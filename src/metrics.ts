@@ -33,7 +33,7 @@ function measure(name: string, line: number, expr: ExprIr, scores: Score[], clos
         visit(e.subject); e.arms.forEach(a => visit(a.body)); break;
       case "PrimCall":
         if (e.op === "and" || e.op === "or") score.shortCircuits += e.args.length - 1;
-        if (["map", "fold", "filter", "filter-map"].includes(e.op)) score.traversals++;
+        if (["map", "fold", "vec-scan", "filter", "filter-map"].includes(e.op)) score.traversals++;
         e.args.forEach(visit); break;
       case "UserCall": e.args.forEach(visit); break;
       case "IndirectCall": visit(e.callee); e.args.forEach(visit); break;

@@ -129,3 +129,26 @@ The cost is quadratic, not a lexical problem. `map` can build a vector in
 one pass but cannot carry the next byte offset. `fold` can carry the offset
 but has to build the output by hand. Try a prefix scan before changing the
 representation of every immutable vector.
+
+**Decision:** `vec-scan f init xs` keeps every updated accumulator, unlike
+`fold` which keeps only the last. We reuse `map`'s private output builder,
+with no visible mutation. In `locate`, each step now returns the next byte
+base and one row of tokens. A final map projects the rows.
+
+| Rows | Location ticks with `vec-scan` |
+| ---: | ---: |
+| 200 | 14,196 |
+| 400 | 27,996 |
+| 800 | 55,596 |
+| 1,400 | 96,996 |
+
+The fixed 14,092-byte source from `b7e135a` fell from 791,889 to 714,075
+location ticks. The expanded 14,200-byte seed used 720,253 for locations and
+783,789 to compile. `npm test` now runs the measurement probes, including the
+1,400-row case. All default limits are unchanged.
+
+This addresses one-output-per-input computations like byte offsets, account
+balances and time series. It **doesn't** fix arbitrary `vec-push` loops or
+repeated string concatenation. The next question is whether token kinds and
+useful diagnostics can be generated within the same budget, without running
+two full scanning passes per compilation.

@@ -283,6 +283,11 @@ both enforce the configured vector length limit without mutating their inputs.
 `map` and `fold` are built-ins accepting pure function values. Their type schemes
 are `Vec<T>, Fn<[T], U> -> Vec<U>` and
 `Fn<[A, T], A>, A, Vec<T> -> A`, respectively; `fold` visits left to right.
+`vec-scan` has scheme `Fn<[A, T], A>, A, Vec<T> -> Vec<A>`. It applies the
+same left-to-right step as `fold`, emitting each updated accumulator but
+not the initial value. The result has exactly the input length, so an empty
+input yields `[]`. For example, with integer addition `add`, `vec-scan add
+10 [3, -2]` yields `[13, 11]`.
 `filter` has scheme `Vec<T>, Fn<[T], Bool> -> Vec<T>`; `filter-map` has
 `Vec<T>, Fn<[T], Option<U>> -> Vec<U>`. Each invokes its pure callback once
 per element, left to right, until failure or completion. The former retains
@@ -467,7 +472,7 @@ binders to types and `K` maps each capability parameter binder to its
 `ε`. A capability is not an expression value: its binder is usable only in
 the capability argument slot of a statically resolved named/adapter call.
 Types are exact monotypes; user declarations are not polymorphic. Built-in
-`map`, `filter`, `filter-map`, `fold`, `length`, `at`, `vec-push` and `vec-concat` schemes instantiate
+`map`, `filter`, `filter-map`, `fold`, `vec-scan`, `length`, `at`, `vec-push` and `vec-concat` schemes instantiate
 fresh type variables independently at each call. No generalisation occurs for
 locals. Inference is bidirectional: function
 signatures, annotations and known branch/constructor types provide expected
@@ -527,7 +532,7 @@ Parameters are immutable, so there is no `old(...)` operator.
 Contract predicates are Bool expressions restricted to literals, parameter/
 result references, `let`, `if`, `cond`, `match`, constructors, field access/update
 and the total arithmetic/Boolean/string/vector primitives above. They cannot
-call user functions, invoke closures, use `map`/`filter`/`filter-map`/`fold`, access capabilities or recurse.
+call user functions, invoke closures, use `map`/`filter`/`filter-map`/`fold`/`vec-scan`, access capabilities or recurse.
 Their evaluation can still exhaust host resources.
 `result` is in scope only within an `ensures` predicate and cannot be bound,
 including by a pattern. `requires` cannot mention it. Contracts cannot contain
@@ -989,7 +994,8 @@ same plus one tick for the vector preflight. Integer
 construction/validation, structural equality and collection operations must use
 similarly explicit formulae. A runtime may reject before reaching the configured
 limit, but cannot silently omit a charge.
-In this preview, `filter` and `filter-map` charge 1 + input length + retained
+In this preview, `vec-scan` charges 1 + input length plus normal callback
+costs, using the same vector limits as `map`. `filter` and `filter-map` charge 1 + input length + retained
 length, plus normal callback costs. `string-join` charges 1 + part count +
 output scalar count (including separators), checking the size before joining.
 For b = maximum input bit length, `int-abs`, `int-min`, `int-max` and `int-sqrt`
@@ -1393,7 +1399,7 @@ Names/operators are atoms.
 Lists use one ASCII space between items; canonical strings follow RFC 8785
 escaping, and no comments or line breaks occur inside a serialized node.
 `primitive` names the closed built-in operator/function set (including `div`,
-`rem`, `map`, `filter`, `filter-map`, `fold`, `at`, `vec-push`, `vec-concat` and string operations); it
+`rem`, `map`, `filter`, `filter-map`, `fold`, `vec-scan`, `at`, `vec-push`, `vec-concat` and string operations); it
 is not a user binding. `call` always means application of a named function,
 primitive or `Fn` value; `op-call` always means a direct adapter operation call
 with its explicit `(cap name)` handle; `ref` names a resolved lexical or module

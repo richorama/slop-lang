@@ -15,7 +15,7 @@
     "bench:quotes": "npm run build && node bench/quotes.mjs",
     "bench:mutations": "npm run build && node bench/mutations.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run site && node --check web/app.js && node --check web/worker.js && node --test dist/test/*.test.js test/playground.test.mjs bootstrap/verify.mjs",
+    "test": "npm run site && node --check web/app.js && node --check web/worker.js && node --test dist/test/*.test.js test/playground.test.mjs bootstrap/verify.mjs bootstrap/measure.mjs",
     "clean": "rm -rf dist",
     "changebench": "npm run build && node changebench/run.mjs && node changebench/run.mjs --task 002",
     "bench:changes": "npm run build && node bench/changes.mjs",

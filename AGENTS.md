@@ -166,7 +166,7 @@ Use `--app MODULE.FUNCTION` for package directories. Choose a new output path.
 | `Result<T, E>` | `Ok value` or `Err reason`. Match both. Expected failures are values, not exceptions. |
 | Records | Nominal, immutable. Supply all fields exactly once: `Order :people 3 :member false`. Read `order.people` or `field order :people`. Copy with `with order :member true`. No recursive data types. |
 | Enums | One variant per line, e.g. `Free` or `Paid Int` inside `enum Ticket`. Construct `Ticket.Free` or `Ticket.Paid 500`. Match with `case Ticket.Free` and `case Ticket.Paid amount`. |
-| Functions | Internal `Fn<[Int], Int>` etc. Pure closures may capture values. `map xs f`, `filter xs predicate` (Bool), `filter-map xs f` (keep each `Some` payload, skip `None`), but `fold f init xs`, accumulator first. No callbacks across the JS boundary. |
+| Functions | Internal `Fn<[Int], Int>` etc. Pure closures may capture values. `map xs f`, `filter xs predicate` (Bool), `filter-map xs f` (keep each `Some` payload, skip `None`), but `fold f init xs`, accumulator first. `vec-scan f init xs` returns the successive accumulators, excluding `init` (running totals, offsets). No callbacks across the JS boundary. |
 
 Use `filter` or `filter-map` rather than rebuilding a vector with `fold` and
 `vec-push`: each push copies its prefix. Use `string-join chunks ""` rather
@@ -223,7 +223,7 @@ example "integer mean"
   including the Result wrapper. Predicate failures abort the call; use `Err`
   for routine bad input. Predicates can use data, primitives, `let`, `if`,
   `match`, etc., not user functions, closures, `map`, `filter`, `filter-map`
-  or `fold`. Recursive
+  or `fold` or `vec-scan`. Recursive
   calls, data sizes and operations have finite runtime budgets.
 - For maintenance, keep the original and candidate separate. Example request
   `offer.change`: discount **only groups of five or more members** to 700p

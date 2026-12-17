@@ -47,7 +47,7 @@ export interface CheckResult {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const ALL_PRIMITIVES = new Set<string>(PRIMITIVES);
-const CONTRACT_FORBIDDEN_PRIMITIVES = new Set<string>(["map", "filter", "filter-map", "fold"]);
+const CONTRACT_FORBIDDEN_PRIMITIVES = new Set<string>(["map", "filter", "filter-map", "fold", "vec-scan"]);
 
 const BUILTIN_CTORS = new Set<string>([
   "Some",
@@ -2255,12 +2255,13 @@ export function checkModule(
           element: u,
         });
       }
+      case "vec-scan":
       case "fold": {
         const a = ctx.unifier.fresh();
         const t = ctx.unifier.fresh();
         return checkFixed(
           [{ kind: "Fn", params: [a, t], returnType: a }, a, { kind: "Vec", element: t }],
-          a,
+          op === "vec-scan" ? { kind: "Vec", element: a } : a,
         );
       }
     }

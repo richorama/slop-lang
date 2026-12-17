@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New reserved primitive `vec-scan f init xs` collects each updated accumulator
+  without repeatedly copying a growing vector. Like `fold`, not for contracts.
 - New reserved primitive `string-utf8-length text` counts encoded bytes,
   distinct from `string-length` (Unicode scalars). Rename conflicting bindings.
 - `npm run bootstrap` verifies a self-compiling Slop subset and writes the

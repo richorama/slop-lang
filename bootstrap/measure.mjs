@@ -25,6 +25,9 @@ example "long literal"
 const locations = compiler.includes('defn locate [') ? `
 example "locate input"
   > (length (locate ${src})) 0
+
+example "1400 rows"
+  = (length (locate ${JSON.stringify('module lines' + '\n'.repeat(1399))})) 1400
 ` : '';
 const dir = await mkdtemp(join(tmpdir(), 'seed-measure-'));
 try {
@@ -33,7 +36,7 @@ try {
   const result = await runExamples(file, undefined, true);
   assert.ok(result.results.length, JSON.stringify(result.diagnostics));
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
-  for (const { label, outcome, failureCode, fuel } of result.results.slice(locations ? -4 : -3)) {
+  for (const { label, outcome, failureCode, fuel } of result.results.slice(locations ? -5 : -3)) {
     const hot = fuel.hotspots[0];
     console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
   }

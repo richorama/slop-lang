@@ -631,3 +631,29 @@ defn bytes [s: String] -> Int ! pure
   t.after(tight.cleanup);
   await assert.rejects(tight.slop.bytes("a".repeat(70)), { code: "R_FUEL" });
 });
+
+test("vec-scan emits each new accumulator in order and shares the callback budget", async t => {
+  const src = `module totals
+export positions
+
+defn advance [offset: Int, item: String] -> Int ! pure
+  requires != item "stop"
+  body
+    + offset (string-utf8-length item)
+
+defn positions [items: Vec<String>] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000929"
+  body
+    vec-scan advance 5 items
+`;
+  const normal = await compileAndLoad(src, { ...DEFAULT_PROFILE, maxVectorLength: 4 });
+  t.after(normal.cleanup);
+  assert.deepEqual(await normal.slop.positions([]), []);
+  const items = ["a", "", "🌍", "é"];
+  assert.deepEqual(await normal.slop.positions(items), [6n, 6n, 10n, 12n]);
+  assert.deepEqual(items, ["a", "", "🌍", "é"]);
+  await assert.rejects(normal.slop.positions(["a", "stop"]), { code: "C_REQUIRES" });
+  const tight = await compileAndLoad(src, { ...DEFAULT_PROFILE, maxFuel: 100 });
+  t.after(tight.cleanup);
+  await assert.rejects(tight.slop.positions(Array(10).fill("a")), { code: "R_FUEL" });
+});

@@ -697,6 +697,15 @@ export function vecFilterMap(budget, v, fn, declarationId, location) {
   return select(budget, v, fn, true, declarationId, location);
 }
 
+// Same private output builder, bounds and per-element charge as map.
+export function vecScan(budget, fn, init, v, declarationId, location) {
+  let acc = init;
+  return vecMap(budget, v, (b, item) => {
+    acc = fn(b, acc, item);
+    return acc;
+  }, declarationId, location);
+}
+
 export function vecFold(budget, fn, init, v, declarationId, location) {
   chargeFuel(budget, 1, declarationId, location);
   let acc = init;
