@@ -18,8 +18,8 @@ npm run bootstrap
 ```
 
 The command writes the third-generation compiler to `dist/seed.mjs` and
-the layout and expression stages to `dist/layout.mjs` and `dist/arena.mjs` only after the checks pass. To try
-the compiler on our arithmetic fixture:
+the layout and expression stages to `dist/layout.mjs` and `dist/arena.mjs`
+only after the checks pass. To try the compiler on our arithmetic fixture:
 
 ```sh
 node --input-type=module <<'JS'
@@ -94,7 +94,7 @@ compiler still uses its original block parser for code generation.
 ## Parse an expression into a flat tree
 
 [arena.slop](arena.slop) is an independent parser stage built by the seed.
-It takes one row of `locate` output, not a source string. Try it after
+It takes one inline expression as a token vector, not a source string. Try it after
 `npm run bootstrap`:
 
 ```sh
@@ -125,8 +125,10 @@ the target before its replacements.
 This stage does not parse declarations or layout. The seed still emits
 JavaScript directly, without passing through this tree.
 [arena.mjs](arena.mjs) compares both Slop builds with the reference parser's
-inline trees on real files and targeted inputs. It also checks selected
-error codes and ranges, not complete diagnostic or recovery parity.
+inline trees on real files and targeted inputs. Slop now groups continued
+rows; the reference tree still identifies the boundaries of expressions
+within logical lines in the corpus check. Tests cover selected error codes
+and ranges, not complete diagnostic or recovery parity.
 
 ## What the check demonstrates
 
@@ -143,7 +145,7 @@ supply tokens, a parsed tree, type information or generated code to the seed.
 4. Import **three**. Compile [arithmetic](../examples/arithmetic.slop), check
    exact integers, exercise a precondition and break the implementation to
    exercise its postcondition. Compare [probe.slop](probe.slop) with the
-   reference compiler on 24 inputs covering records, Unicode, branching,
+   reference compiler on 27 inputs covering records, Unicode, branching,
    recursion and vectors. The reference compiler supplies expected behaviour,
    not the code for these later generations.
 5. Change the Slop emitter's `*` translation to `+` in memory. Have **three**
@@ -174,13 +176,13 @@ fixtures. The ordinary CLI remains the reference implementation.
   run them with `slop test` separately.
 - Inline prefix calls, explicit parentheses for nested calls, vectors, private
   or exported records and dotted access. One-line `let` initializers, `if`, `cond` and the
-  specific `match at ...` pattern `Some name` then `None`. No general pattern
+  specific `match` pattern `Some name` then `None` on `at` or `div`. No general pattern
   compiler. The parser consumes blocks by expected child count, not layout
   validation. Scanning folds over delimiter-preserving segments; dense token
   lists and deeply nested expressions still have finite budgets.
 - `Int` as JS bigint, `Bool`, JSON strings, scalar equality, arithmetic
   (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-segments`, `string-join`,
-  `string-append`, `string-length`, `string-utf8-length`, `length`, `at` in the pattern above,
+  `string-append`, `string-length`, `string-utf8-length`, `length`, `at` and `div` in the pattern above,
   `vec-push`, `vec-concat`, `map`, `filter`, `vec-scan` and `fold` with named functions.
 - No static checking in the seed itself. It erases types, uses synchronous
   functions, and lacks the regular facade validation, structural equality,
@@ -190,5 +192,6 @@ fixtures. The ordinary CLI remains the reference implementation.
 
 `node bootstrap/measure.mjs` reports each pass's fuel independently. The
 examples measure internal work; the exported functions also pay for boundary
-validation in the checked build. The parser probes isolate expression width from scanning. See the
-[field notes](FINDINGS.md) for the remaining immutable append costs.
+validation in the checked build. The probes isolate expression width and
+layout height from scanning. See the [field notes](FINDINGS.md) for the
+costs of immutable appends and the balanced join experiment.

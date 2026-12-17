@@ -7,7 +7,7 @@ import { DEFAULT_PROFILE } from '../dist/src/profile.js';
 const range = span => ({ 'start-byte': BigInt(span.startByte), 'end-byte': BigInt(span.endByte) });
 const atoms = new Set(['IntLitExpr', 'StringLitExpr', 'BoolLitExpr', 'UnitLitExpr', 'RefExpr']);
 
-// Require coverage for every single-line expression, including record fields.
+// Require coverage for every inline expression, including record fields.
 function flatten(expr) {
   const nodes = [];
   function visit(e) {
@@ -28,7 +28,7 @@ function flatten(expr) {
   return { nodes, root, error: '', ...range(expr.span) };
 }
 
-export async function checkArena({ locate, parse, checkedParse }) {
+export async function checkArena({ locate, layout, parse, checkedParse }) {
   let count = 0, nodes = 0;
   async function compare(tokens, expected, label) {
     const actual = parse(tokens);
@@ -38,21 +38,29 @@ export async function checkArena({ locate, parse, checkedParse }) {
     nodes += actual.nodes.length;
   }
 
-  // Take maximal single-line expressions from real programs. Keep original
-  // byte offsets; neither the reference tokens nor the tree go to the parser.
+  // Use Slop to join continued rows. The oracle supplies the boundaries of
+  // expressions within logical lines, but not the tokens or line groupings.
   for await (const file of glob(['examples/**/*.slop', 'bootstrap/*.slop'])) {
     const text = await readFile(file, 'utf8');
     const ref = parseSource(file, Buffer.from(text), DEFAULT_PROFILE);
     assert.deepEqual(ref.diagnostics, [], file);
-    const rows = locate(text);
+    const out = layout(locate(text));
+    assert.equal(out.error, '', file);
+    const byStart = new Map();
+    for (const { tokens } of out.lines) {
+      for (const token of tokens) byStart.set(Number(token['start-byte']), tokens);
+    }
     async function walk(value) {
       if (!value || typeof value !== 'object') return;
-      if (value.kind?.endsWith('Expr') && value.span.startLine === value.span.endLine) {
-        const expected = flatten(value);
+      if (value.kind?.endsWith('Expr')) {
         const { startLine, startByte, endByte } = value.span;
-        const xs = rows[startLine - 1].filter(t => t['start-byte'] >= startByte && t['end-byte'] <= endByte);
-        await compare(xs, expected, `${file}:${startLine} byte ${startByte}`);
-        return;
+        const tokens = byStart.get(startByte);
+        assert.ok(tokens, `${file}:${startLine} missing token at byte ${startByte}`);
+        if (endByte <= tokens.at(-1)['end-byte']) {
+          const xs = tokens.filter(t => t['start-byte'] >= startByte && t['end-byte'] <= endByte);
+          await compare(xs, flatten(value), `${file}:${startLine} byte ${startByte}`);
+          return;
+        }
       }
       for (const child of Object.values(value)) await walk(child);
     }
@@ -64,13 +72,16 @@ export async function checkArena({ locate, parse, checkedParse }) {
   const fixture = s => `module check\nexample "probe 🌍"\n  ${s}\n`;
   const nested = n => '('.repeat(n) + 'x' + ')'.repeat(n);
   for (const s of ['f', '(f)', '((f) x)', '[]', '[[], [unit, true], (f x)]',
-    'Point :x 3 :y (+ 1 2)', 'field (Point :x -1) :x', 'with p :x 2 :y [3, 4]',
+    'f (g \n ; 🌍\n  [1,\n2])', 'Point :x 3 :y (+ 1 2)', 'field (Point :x -1) :x', 'with p :x 2 :y [3, 4]',
     'f (field (with (Point :x 3) :x 4) :x) (Point :x (g))',
     'f "🌍" -3 (g x.y) [false, unit] ; comment', 'f' + ' x'.repeat(512), nested(128)]) {
     const text = fixture(s);
     const ref = parseSource('inline.slop', Buffer.from(text), DEFAULT_PROFILE);
     assert.deepEqual(ref.diagnostics, [], s);
-    await compare(locate(text)[2], flatten(ref.cst.declarations[0].expr), s);
+    const out = layout(locate(text));
+    assert.equal(out.error, '', s);
+    assert.equal(out.lines.length, 3, s);
+    await compare(out.lines[2].tokens, flatten(ref.cst.declarations[0].expr), s);
   }
   for (const s of ['()', 'f )', 'a , b', '[1,]', '[,1]', '[1 2]', '[1,,2]', 'f (if x)',
     'P :x', 'P :x 1 y', 'field p', 'field p x', 'field p :x 1', 'with p', 'with p :x',

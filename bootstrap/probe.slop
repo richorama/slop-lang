@@ -1,5 +1,5 @@
 module probe
-export rate describe sum-down combine offset
+export rate describe sum-down combine offset quotient
 
 record Band
   threshold: Int
@@ -51,6 +51,15 @@ defn offset [items: Vec<Result<Int, String>>, base: Int] -> Int ! pure
   id "018f0000-0000-7000-8000-000000000927"
   body
     + base (length items)
+
+defn quotient [a: Int, b: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000938"
+  body
+    match div a b
+      case Some n
+        n
+      case None
+        -1
 
 example "active offer"
   = (rate 3000 true) 0

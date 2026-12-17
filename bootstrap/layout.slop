@@ -51,12 +51,12 @@ defn scan [b: Balance, t: Token] -> Balance ! pure
         b
       case or (= t.kind "E_LAYOUT") (= t.kind "E_STRING") (= t.kind "E_SYNTAX")
         fail t.kind t
-      case and (or (= t.kind "lparen") (= t.kind "lbracket")) (>= (+ b.parens b.brackets) 128)
-        fail "E_LIMIT" t
-      case = t.kind "lparen"
-        balance (+ b.parens 1) b.brackets
-      case = t.kind "lbracket"
-        balance b.parens (+ b.brackets 1)
+      case or (= t.kind "lparen") (= t.kind "lbracket")
+        if >= (+ b.parens b.brackets) 128
+          fail "E_LIMIT" t
+          if = t.kind "lparen"
+            balance (+ b.parens 1) b.brackets
+            balance b.parens (+ b.brackets 1)
       case = t.kind "rparen"
         if = b.parens 0
           fail "E_SYNTAX" t
@@ -72,11 +72,14 @@ record Cursor
   count: Int
   ancestors: Vec<Int>
   line: Line
+  rows: Vec<Vec<Token>>
+  first: Int
+  next: Int
   depth: Balance
 
 defn complete [s: Cursor] -> Bool ! pure
   body
-    and (= s.depth.parens 0) (= s.depth.brackets 0)
+    = (+ s.depth.parens s.depth.brackets) 0
 
 ; Only a dedent needs a shorter path. Rebuild the retained prefix, bounded
 ; by the syntax nesting limit, never by the number of lines in the file.
@@ -113,18 +116,22 @@ defn parent [ids: Vec<Int>] -> Int ! pure
       case None
         -1
 
+defn stop [s: Cursor, code: String, t: Token] -> Cursor ! pure
+  body
+    Cursor :count s.count :ancestors [] :line s.line :rows s.rows :first s.next :next s.next :depth (fail code t)
+
 defn start [s: Cursor, row: Vec<Token>, first: Token] -> Cursor ! pure
   body
     let indent = - first.start-column 1
       let ids = path s indent
         cond
           case != indent (* 2 (length ids))
-            Cursor :count s.count :ancestors [] :line s.line :depth (fail "E_LAYOUT" first)
+            stop s "E_LAYOUT" first
           case >= (length ids) 128
-            Cursor :count s.count :ancestors [] :line s.line :depth (fail "E_LIMIT" first)
+            stop s "E_LIMIT" first
           else
             let line = Line :parent (parent ids) :indent indent :continued false :tokens row
-              Cursor :count (+ s.count 1) :ancestors ids :line line :depth (fold scan s.depth row)
+              Cursor :count (+ s.count 1) :ancestors ids :line line :rows s.rows :first s.next :next (+ s.next 1) :depth (fold scan s.depth row)
 
 defn advance [s: Cursor, row: Vec<Token>] -> Cursor ! pure
   body
@@ -138,16 +145,38 @@ defn advance [s: Cursor, row: Vec<Token>] -> Cursor ! pure
           case None
             s
       else
-        let line = Line :parent s.line.parent :indent s.line.indent :continued true :tokens (vec-concat s.line.tokens row)
-          Cursor :count s.count :ancestors s.ancestors :line line :depth (fold scan s.depth row)
+        Cursor :count s.count :ancestors s.ancestors :line s.line :rows s.rows :first s.first :next (+ s.next 1) :depth (fold scan s.depth row)
 
 defn present [row: Vec<Token>] -> Bool ! pure
   body
     > (length row) 0
 
+defn row-at [rows: Vec<Vec<Token>>, i: Int] -> Vec<Token> ! pure
+  body
+    match at rows i
+      case Some row
+        row
+      case None
+        []
+
+; Join only completed ranges. Split by row count so no token is copied
+; more than once per level and recursion depth is logarithmic.
+defn join-rows [rows: Vec<Vec<Token>>, first: Int, next: Int] -> Vec<Token> ! pure
+  body
+    if = next (+ first 1)
+      row-at rows first
+      match div (+ first next) 2
+        case Some mid
+          vec-concat (join-rows rows first mid) (join-rows rows mid next)
+        case None
+          []
+
 defn logical [s: Cursor] -> Line ! pure
   body
-    s.line
+    if = s.next (+ s.first 1)
+      s.line
+      let tokens = join-rows s.rows s.first s.next
+        Line :parent s.line.parent :indent s.line.indent :continued true :tokens tokens
 
 defn finish [states: Vec<Cursor>, last: Cursor] -> Layout ! pure
   body
@@ -157,18 +186,19 @@ defn finish [states: Vec<Cursor>, last: Cursor] -> Layout ! pure
       case complete last
         Layout :lines (map (filter states complete) logical) :error "" :start-byte 0 :end-byte 0
       else
-        match at last.line.tokens (- (length last.line.tokens) 1)
-          case Some t
-            Layout :lines [] :error "E_SYNTAX" :start-byte t.start-byte :end-byte t.end-byte
-          case None
-            Layout :lines [] :error "E_SYNTAX" :start-byte 0 :end-byte 0
+        let row = row-at last.rows (- last.next 1)
+          match at row (- (length row) 1)
+            case Some t
+              Layout :lines [] :error "E_SYNTAX" :start-byte t.start-byte :end-byte t.end-byte
+            case None
+              Layout :lines [] :error "E_SYNTAX" :start-byte 0 :end-byte 0
 
 defn layout [rows: Vec<Vec<Token>>] -> Layout ! pure
   id "018f0000-0000-7000-8000-000000000937"
   body
-    let blank = Line :parent -1 :indent 0 :continued false :tokens []
-      let initial = Cursor :count 0 :ancestors [] :line blank :depth (balance 0 0)
-        let states = vec-scan advance initial (filter rows present)
+    let active = filter rows present
+      let initial = Cursor :count 0 :ancestors [] :line (Line :parent -1 :indent 0 :continued false :tokens []) :rows active :first 0 :next 0 :depth (balance 0 0)
+        let states = vec-scan advance initial active
           match at states (- (length states) 1)
             case Some last
               finish states last

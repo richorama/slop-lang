@@ -46,7 +46,7 @@ export async function checkLayout({ locate, layout, checkedLayout }) {
     files++;
   }
   assert.ok(files > 3 && roots > 0 && continued > 0, 'missing layout fixtures');
-  console.log(`Layout: ${lines} logical lines, ${roots} roots and ${continued} continuations agree across ${files} files`);
+  console.log(`Layout: ${lines} logical lines, ${roots} roots and ${continued} continued line(s) agree across ${files} files`);
 
   const blocks = n => Array.from({ length: n }, (_, i) => '  '.repeat(i) + 'x').join('\n');
   const groups = n => '(['.repeat(n) + 'x' + '])'.repeat(n);
@@ -54,6 +54,7 @@ export async function checkLayout({ locate, layout, checkedLayout }) {
   await compare('siblings', 'a\n  b\n    c\n      d\n  e\n    f\n  g\nh\n  i');
   await compare('continued', ['a', '  (f [', '   ; ignored 🌍', '', ' "[;]",', '   (g x)', '])', '    h', '  i'].join('\r\n'));
   await compare('many-lines', 'f\n  x\n'.repeat(700));
+  await compare('long-continuation', 'f (g\n' + ' x\n'.repeat(2048) + ')\n  y');
   await compare('deep-dedent', blocks(128) + '\n' + '  '.repeat(125) + 'y');
   await compare('deep-groups', groups(64));
   await compare('too-many-blocks', blocks(129), 'E_LIMIT');
@@ -65,5 +66,5 @@ export async function checkLayout({ locate, layout, checkedLayout }) {
     await compare('bad-syntax', text, 'E_SYNTAX');
   }
   await compare('bad-string', 'a\n  "🌍', 'E_STRING');
-  console.log('Layout: blank rows, CRLF, 1,400 lines, nesting limits and error ranges checked');
+  console.log('Layout: blank rows, CRLF, 1,400 lines, 2,048 continuations, nesting limits and error ranges checked');
 }

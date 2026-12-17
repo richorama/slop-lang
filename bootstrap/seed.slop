@@ -341,7 +341,7 @@ defn branch [rows: Vec<Line>, i: Int] -> Part ! pure
               let js = cat ["if(", test, "){", yes.code, "}else{", rest.code, "}"]
                 Part :code js :next rest.next
 
-; The seed's only pattern is Some x followed by None, matching at.
+; The seed matches Some x followed by None on at or div.
 defn option [rows: Vec<Line>, i: Int] -> Part ! pure
   body
     let header = line rows i
@@ -458,7 +458,7 @@ defn prelude [] -> String ! pure
   body
     let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
-        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
+        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_div=(a,b)=>b===0n?undefined:a/b,_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
             let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
               let bytes = "const _string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"

@@ -282,3 +282,48 @@ what we put in the accumulator, not the cost of `vec-scan` itself. Next:
 store row boundaries instead and join only completed spans. A useful tooling
 improvement would be to report cumulative copied elements alongside fuel at
 vector hotspots. Fuel does not measure retained memory.
+
+### Finding 11: join once per range, not once per row
+
+**Experiment:** replace the growing prefix in `e83fd9e` with a half-open
+range of active rows. The cursor shares the immutable input. When a logical
+line is complete, return its first row directly if possible; otherwise split
+the range at its midpoint and `vec-concat` the joined halves. For *r* rows
+and *t* tokens, the join copies at most O(*t* log *r*) elements and uses
+O(log *r*) call depth. No new primitive or limit increase was necessary.
+The seed only needed to implement Slop's existing `div` for `match` on
+`Some` / `None`. The probe covers large integers, signed and zero divisors.
+
+| Names | Old group | Balanced group | Old roots | New roots |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 30,805 | 27,250 | 29,529 | 29,274 |
+| 256 | 77,461 | 54,132 | 58,969 | 58,458 |
+| 512 | 219,925 | 108,150 | 117,849 | 116,826 |
+| 1,024 | 701,461 | 216,696 | 235,609 | 233,562 |
+| 2,048 | `R_FUEL` | 434,810 | 471,129 | 467,034 |
+
+The first version joined **every** line, including singletons: 288,855
+ticks for 1,024 roots, a 23% regression. Keeping the first row and removing
+redundant delimiter checks brought that workload just below baseline. The
+1,024-row group's concatenation site fell from 527,875 to 11,289 ticks.
+The old 2,048-row group failed after 998,897 ticks when replayed with the
+same probe. These are fuel comparisons, not timings. The 2,048-row case is
+now exercised in both `measure.mjs` and the public layout check. This does
+not fix the scanner's dense rows or the expression parser's sibling appends.
+
+**Language and tooling follow-ups:**
+
+- Consider a general `vec-flatten` or range join if other workloads also
+  assemble vectors of chunks. It should preflight the total size and charge
+  for elements copied. Do not add a layout-specific builtin.
+- Make `slop test --fuel` comparisons easier to automate: compare the same
+  named examples across revisions, showing both totals and changes at hot
+  sites. Include an ordinary input alongside each stress case.
+- The seed subset still repeats the exported `Token` schema in three files.
+  Module imports (or a check of the exported types across stages) would make
+  changes safer. Current integration tests compare the actual records.
+
+**Next boundary:** the Slop stages now agree on line membership and parse
+inline expressions spanning physical rows. The reference tree still selects
+expression boundaries inside declarations and blocks in the corpus check.
+Replace that dependency with Slop declaration and clause parsing next.

@@ -47,7 +47,7 @@ example "parse ${n} siblings"
 // Same token payload, either as separate roots or inside one open group.
 // Measure the cost of line growth separately from source scanning.
 const layout = await readFile('bootstrap/layout.slop', 'utf8');
-const heights = [128, 256, 512, 1024];
+const heights = [128, 256, 512, 1024, 2048];
 const rows = `
 defn sample-kind [raw: String] -> String ! pure
   body

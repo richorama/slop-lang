@@ -58,7 +58,7 @@ try {
   const checkedArena = await reference('bootstrap/arena.slop', 'arena');
   const arenaJs = three.compile(await readFile('bootstrap/arena.slop', 'utf8'));
   const arena = await generated('arena-output', arenaJs);
-  await checkArena({ locate: three.locate, parse: arena.parse, checkedParse: checkedArena.parse });
+  await checkArena({ locate: three.locate, layout, parse: arena.parse, checkedParse: checkedArena.parse });
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
   // Exercise the original depth failure through the bounded compiler, not
@@ -97,6 +97,7 @@ defn message [] -> String ! pure
   for (const ns of [[], [-1n, 2n, 3n], [8n, 0n, 12n]]) await compare('combine', ns);
   // A comma inside an erased type must not emit an extra JS parameter.
   await compare('offset', [], 42n);
+  for (const b of [-3n, 0n, 2n]) await compare('quotient', 9007199254740995n, b);
   console.log('Differential checks: records, branches, strings, recursion and vector functions agree with TypeScript compiler');
 
   // Negative control: change the compiler, not the program. Its output must
