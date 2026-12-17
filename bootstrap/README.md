@@ -35,6 +35,33 @@ No compiler library or runtime files accompany `dist/seed.mjs`. You can copy
 it elsewhere, import it as an ES module and call `slop.compile(source)`.
 Use only trusted, checked sources in the subset below.
 
+## Inspect source without compiling it
+
+The same module exports `slop.locate(source)`. It returns one array per
+physical line, including blank and comment-only lines. For example:
+
+```sh
+node --input-type=module <<'JS'
+import { slop } from './dist/seed.mjs';
+const rows = slop.locate('  "🌍"  01\nnext');
+console.log(rows[0][1]);
+// { kind: 'E_SYNTAX', raw: '01', 'start-byte': 10n, 'end-byte': 12n,
+//   'start-column': 8n, 'end-column': 10n }
+console.log(rows[1][0].kind); // name
+JS
+```
+
+Each entry has the raw spelling, a token kind or error code, zero-based
+UTF-8 byte offsets from the beginning of the source, and one-based Unicode
+scalar columns within its line. End positions are exclusive. `locate` marks
+a bad token **in place** and continues. It recognizes tabs outside strings
+and comments (`E_LAYOUT`), leading zeroes and malformed decimal runs or a
+lone `:` (`E_SYNTAX`), and unfinished quotes (`E_STRING`). It is not a full
+validator: unsupported escapes, invalid names, bare CR, numeric limits and
+other malformed inputs can still give misleading results. It does not decode
+literal values. The emitter does not use these markers to reject input.
+Use `slop check` for authoritative diagnostics.
+
 ## What the check demonstrates
 
 [verify.mjs](verify.mjs) drives the following experiment. It does **not**
@@ -57,12 +84,13 @@ supply tokens, a parsed tree, type information or generated code to the seed.
    compile that altered compiler. Have the altered compiler compile the
    **unchanged** arithmetic program. Its `double(7)` must change from 14 to 9.
 
-A separate [scanner check](scanner.mjs) has **three** build a disposable copy
-that exports its private tokenizer and location pass. Compare token spellings and kinds,
-indentation, UTF-8 byte ranges and Unicode scalar columns on
-all `.slop` files in `bootstrap/` and `examples/` with the TypeScript lexer,
-plus targeted CRLF, quote, comment and operator cases. This tests lexical
-agreement on the corpus, not support for compiling every file in it.
+The [scanner check](scanner.mjs) invokes `locate` through both the checked
+compiler and **three**. It also exposes the private compile-path tokenizer
+in a disposable build. Compare token spellings, kinds, indentation, UTF-8
+byte ranges and Unicode scalar columns on all `.slop` files in `bootstrap/`
+and `examples/` with the TypeScript lexer. Targeted cases cover CRLF,
+escapes, comments, operators, error codes, ranges and recovery. Lexical
+agreement does not imply support for compiling every file in the corpus.
 
 `npm test` runs these checks without saving a compiler. The same tests run
 against the extracted source kit in CI. A fixed point is evidence of
@@ -74,12 +102,12 @@ This is **not** the full production compiler. Treat the seed as an experimental
 backend for already checked programs that follow the formatting in the two
 fixtures. The ordinary CLI remains the reference implementation.
 
-- One module, function-only exports, one-line `defn` headers, simple parameter
+- One module, function and record exports, one-line `defn` headers, simple parameter
   types (including nested generic arguments), `id`, inline scalar contracts and `body`.
   Blank lines and `;` comments are ignored. `example` blocks are skipped;
   run them with `slop test` separately.
 - Inline prefix calls, explicit parentheses for nested calls, vectors, private
-  records and dotted access. One-line `let` initializers, `if`, `cond` and the
+  or exported records and dotted access. One-line `let` initializers, `if`, `cond` and the
   specific `match at ...` pattern `Some name` then `None`. No general pattern
   compiler. The parser consumes blocks by expected child count, not layout
   validation. Scanning folds over delimiter-preserving segments; dense token
@@ -90,12 +118,12 @@ fixtures. The ordinary CLI remains the reference implementation.
   `vec-push`, `vec-concat`, `map`, `filter`, `vec-scan` and `fold` with named functions.
 - No static checking in the seed itself. It erases types, uses synchronous
   functions, and lacks the regular facade validation, structural equality,
-  resource accounting, diagnostics, package system and tooling. Unsupported
+  resource accounting, full diagnostics, package system and tooling. Unsupported
   input can produce incorrect or invalid JS, rather than a diagnostic. Never
   execute untrusted input. Use ordinary `slop build` for deployment.
 
-`locate` computes spans separately; the emitter does not yet use them for
-errors. `node bootstrap/measure.mjs` reports each pass's fuel independently.
-Next: report lexical errors, then validate the parser
-and typechecker. The current seed emits code while parsing; it does not need
+`node bootstrap/measure.mjs` reports each pass's fuel independently. The
+examples measure internal work; the exported functions also pay for boundary
+validation in the checked build. Next: broaden error coverage and validate
+the parser. The current seed emits code while parsing; it does not need
 recursive Slop data types or a host-provided syntax tree.

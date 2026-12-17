@@ -40,11 +40,11 @@ try {
   const three = await generated('three', third);
   console.log(`Fixed point: three identical generations, ${Buffer.byteLength(third)} bytes, SHA-256 ${createHash('sha256').update(third).digest('hex')}`);
 
-  // Expose the private scanner only in this disposable fourth build.
-  const inspect = source.replace('export compile', 'export compile tokenize locate');
+  // Check the private compile path as well as the public location pass.
+  const inspect = source.replace('export compile', 'export compile tokenize');
   assert.notEqual(inspect, source);
   const scanner = await generated('scanner', await three.compile(inspect));
-  await checkScanner(scanner);
+  await checkScanner({ tokenize: scanner.tokenize, locate: three.locate, checkedLocate: initial.locate });
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
   // Exercise the original depth failure through the bounded compiler, not

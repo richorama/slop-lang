@@ -173,3 +173,35 @@ corpus tokens the checked fields now include `kind`, not just raw spellings
 and offsets. Targeted cases cover all 17 kinds, including number-like names,
 `unit`, the wildcard, and every operator. This does not verify decoded string
 or integer values, or make the emitter a validating parser.
+
+### Finding 7: test the exported path, not just the function body
+
+We added a first set of lexical errors. `locate` emits an error marker with
+raw text and a span, in place of the bad token. This avoids a second vector
+of diagnostics and lets callers keep valid tokens on either side. The
+reference sometimes retains an unfinished string *and* a diagnostic; the
+comparison accounts for this difference explicitly.
+
+One prototype kept spaces in every scan, then filtered them out before code
+generation. Its compile example **passed at 988,994 ticks** but the same
+source through the checked public facade **failed with `R_FUEL`**. Source
+validation and output conversion are real work that literal inputs and a
+Boolean assertion don't measure. The earlier example-only budget would
+have been misleading. Keeping spaces only when the location pass requests
+them fixed the regression without raising any limits.
+
+**Decision:** make `locate` a public function in both builds. This forced
+the emitter to distinguish record type exports from function exports, and
+preserve field names like `start-byte` rather than exposing an internal JS
+identifier. The checked and standalone results are compared directly, not
+translated by the host. `npm test` now checks both public entry points on
+the seed itself. The 16,537-byte seed used 883,776 ticks for the compile
+example and 940,025 for locations; both exported calls also passed.
+
+The corpus covered 4,277 tokens across 860 lines. Nine additional errors
+check layout, syntax and unfinished strings, including recovery on the same
+line and after CRLF. These are a starting set, **not** an independent
+implementation of all reference diagnostics. The next constraint is the
+small headroom for a larger compiler: consider a separately checked parser
+stage consuming these public records instead of growing one giant function
+invocation.

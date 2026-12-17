@@ -1,5 +1,5 @@
 module seed
-export compile
+export compile Token locate
 
 ; A small compiler for checked, single-module Slop. Indices are zero-based.
 record Line
@@ -33,6 +33,7 @@ defn cat [pieces: Vec<String>] -> String ! pure
 ; Preserve quoted spelling, including escapes. Only unquoted semicolons
 ; start comments. The compiler consumes source text, not a host token stream.
 record Scan
+  keep: Bool
   indent: Int
   words: Vec<String>
   quoted: String
@@ -41,7 +42,7 @@ record Scan
 
 defn emit [s: Scan, token: String] -> Scan ! pure
   body
-    Scan :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
+    Scan :keep s.keep :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
 
 ; Within a word, angle brackets delimit type arguments. Keep standalone
 ; comparisons and the result arrow intact, and never split a quoted string.
@@ -50,52 +51,46 @@ defn unquoted [s: Scan, piece: String] -> Scan ! pure
     if or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
       emit s piece
       let words = vec-concat s.words (string-segments piece "<>")
-        Scan :indent s.indent :words words :quoted "" :escaped false :done false
+        Scan :keep s.keep :indent s.indent :words words :quoted "" :escaped false :done false
 
 defn step [s: Scan, piece: String] -> Scan ! pure
   body
     cond
       case s.done
         s
+      case and (= piece " ") (= s.quoted "")
+        if = (length s.words) 0
+          Scan :keep s.keep :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
+          if s.keep
+            emit s piece
+            s
+      case = piece "\r"
+        s
       case != s.quoted ""
         let text = string-append s.quoted piece
           if and (not s.escaped) (= piece "\"")
             emit s text
             let esc = and (not s.escaped) (= piece "\\")
-              Scan :indent s.indent :words s.words :quoted text :escaped esc :done false
+              Scan :keep s.keep :indent s.indent :words s.words :quoted text :escaped esc :done false
       case = piece "\""
-        Scan :indent s.indent :words s.words :quoted piece :escaped false :done false
+        Scan :keep s.keep :indent s.indent :words s.words :quoted piece :escaped false :done false
       case = piece ";"
-        Scan :indent s.indent :words s.words :quoted "" :escaped false :done true
-      case and (= piece " ") (= (length s.words) 0)
-        Scan :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
-      case or (= piece " ") (= piece "\r")
-        s
+        Scan :keep s.keep :indent s.indent :words s.words :quoted "" :escaped false :done true
       else
         unquoted s piece
 
 defn segments [text: String] -> Vec<String> ! pure
   body
-    string-segments text " \r()[],;\"\\"
+    string-segments text " \t\r()[],;\"\\"
 
-defn start [] -> Scan ! pure
+defn start [keep: Bool] -> Scan ! pure
   body
-    Scan :indent 0 :words [] :quoted "" :escaped false :done false
+    Scan :keep keep :indent 0 :words [] :quoted "" :escaped false :done false
 
 defn tokenize [text: String] -> Line ! pure
   body
-    let end = fold step (start) (segments text)
+    let end = fold step (start false) (segments text)
       Line :indent end.indent :words end.words
-
-; Location pass: keep spaces between tokens. Leading spaces are already
-; counted by step. Comments contribute to the next line's byte offset only.
-defn spaced [s: Scan, piece: String] -> Scan ! pure
-  body
-    if and (= piece " ") (not s.done) (= s.quoted "")
-      if = (length s.words) 0
-        Scan :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
-        emit s piece
-      step s piece
 
 ; Single-character punctuation dominates the scanner's short tokens.
 defn single [ch: String] -> String ! pure
@@ -113,12 +108,25 @@ defn single [ch: String] -> String ! pure
         "rbracket"
       case = ch "!"
         "bang"
+      case = ch "\t"
+        "E_LAYOUT"
+      case = ch ":"
+        "E_SYNTAX"
       case or (= ch "=") (= ch "<") (= ch ">") (= ch "+") (= ch "-") (= ch "*")
         "operator"
       case digit ch
         "int"
       else
         "name"
+
+; Digit separators make each decimal digit its own piece. A leading minus
+; is the only other piece allowed. Reject leading zeroes, including -01.
+defn integer-kind [parts: Vec<String>, offset: Int] -> String ! pure
+  body
+    let n = - (length parts) offset
+      if or (!= n (length (filter parts digit))) (and (> n 1) (= (word parts offset) "0"))
+        "E_SYNTAX"
+        "int"
 
 defn classify [raw: String] -> String ! pure
   body
@@ -143,8 +151,10 @@ defn classify [raw: String] -> String ! pure
                 "keyword"
               case = (length parts) 1
                 "name"
-              case or (= first "-") (digit first)
-                "int"
+              case = first "-"
+                integer-kind parts 1
+              case digit first
+                integer-kind parts 0
               case > (length (string-split raw ":")) 1
                 "annotation"
               case > (length (string-split raw ".")) 1
@@ -153,6 +163,7 @@ defn classify [raw: String] -> String ! pure
                 "name"
 
 record Token
+  id "018f0000-0000-7000-8000-000000000930"
   kind: String
   raw: String
   start-byte: Int
@@ -165,14 +176,18 @@ record Cursor
   column: Int
   tokens: Vec<Token>
 
-defn advance [c: Cursor, raw: String] -> Cursor ! pure
+defn mark [c: Cursor, raw: String, kind: String] -> Cursor ! pure
   body
     let b = + c.byte (string-utf8-length raw)
       let k = + c.column (string-length raw)
-        if = raw " "
-          Cursor :byte b :column k :tokens c.tokens
-          let t = Token :kind (classify raw) :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
-            Cursor :byte b :column k :tokens (vec-push c.tokens t)
+        let t = Token :kind kind :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
+          Cursor :byte b :column k :tokens (vec-push c.tokens t)
+
+defn advance [c: Cursor, raw: String] -> Cursor ! pure
+  body
+    if = raw " "
+      Cursor :byte (+ c.byte 1) :column (+ c.column 1) :tokens c.tokens
+      mark c raw (classify raw)
 
 ; Line numbers are implicit in row order, including blank lines.
 record Index
@@ -181,17 +196,21 @@ record Index
 
 defn locate-line [index: Index, text: String] -> Index ! pure
   body
-    let s = fold spaced (start) (segments text)
+    let s = fold step (start true) (segments text)
       let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
         let end = fold advance begin s.words
           let next = + index.next (+ 1 (string-utf8-length text))
-            Index :next next :tokens end.tokens
+            if = s.quoted ""
+              Index :next next :tokens end.tokens
+              let bad = mark end s.quoted "E_STRING"
+                Index :next next :tokens bad.tokens
 
 defn row-tokens [index: Index] -> Vec<Token> ! pure
   body
     index.tokens
 
 defn locate [source: String] -> Vec<Vec<Token>> ! pure
+  id "018f0000-0000-7000-8000-000000000931"
   body
     let rows = vec-scan locate-line (Index :next 0 :tokens []) (string-split source "\n")
       map rows row-tokens
@@ -200,11 +219,16 @@ defn present [row: Line] -> Bool ! pure
   body
     > (length row.words) 0
 
-; Prefix user identifiers and encode hyphens without colliding with underscores.
+; Encode local names only. Record fields retain their source spelling.
+defn qualify [base: String, part: String] -> String ! pure
+  body
+    if = base ""
+      string-append "_" (string-join (string-split part "-") "$")
+      cat [base, "['", part, "']"]
+
 defn ident [name: String] -> String ! pure
   body
-    let simple = string-join (string-split name "-") "$"
-      string-append "_" (string-join (string-split simple ".") "._")
+    fold qualify "" (string-split name ".")
 
 defn digit [ch: String] -> Bool ! pure
   body
@@ -282,7 +306,7 @@ defn arguments [xs: Vec<String>, i: Int, op: String, args: Vec<String>] -> Part 
         case = op "{"
           let key = word (string-split token ":") 1
             let item = read-value xs (+ i 1)
-              let pair = cat [(ident key), ":", item.code]
+              let pair = cat ["['", key, "']:", item.code]
                 arguments xs item.next op (vec-push args pair)
         else
           let item = read-value xs i
@@ -385,13 +409,16 @@ defn clauses [rows: Vec<Line>, i: Int, before: String, after: String] -> Part ! 
             else
               Part :code "unsupported function clause" :next -1
 
-defn facade [xs: Vec<String>, i: Int, entries: Vec<String>] -> String ! pure
+; Only functions have runtime exports. Record names are erased.
+defn expose [xs: Vec<String>, i: Int, name: String] -> String ! pure
   body
-    if >= i (length xs)
-      cat ["export const slop={", (string-join entries ","), "};"]
-      let name = word xs i
-        let entry = cat ["'", name, "':", (ident name)]
-          facade xs (+ i 1) (vec-push entries entry)
+    cond
+      case >= i (length xs)
+        ""
+      case = (word xs i) name
+        cat ["slop['", name, "']=", (ident name), ";"]
+      else
+        expose xs (+ i 1) name
 
 defn skip [rows: Vec<Line>, i: Int] -> Int ! pure
   body
@@ -400,7 +427,7 @@ defn skip [rows: Vec<Line>, i: Int] -> Int ! pure
         skip rows (+ i 1)
         i
 
-defn declarations [rows: Vec<Line>, i: Int, output: Vec<String>] -> String ! pure
+defn declarations [rows: Vec<Line>, i: Int, exports: Vec<String>, output: Vec<String>] -> String ! pure
   body
     let row = line rows i
       let xs = row.words
@@ -410,19 +437,19 @@ defn declarations [rows: Vec<Line>, i: Int, output: Vec<String>] -> String ! pur
               case >= i (length rows)
                 string-join output "\n"
               case = head "module"
-                declarations rows j output
+                declarations rows j exports output
               case = head "export"
-                declarations rows j (vec-push output (facade xs 1 []))
+                declarations rows j xs output
               case or (= head "record") (= head "example")
-                declarations rows (skip rows j) output
+                declarations rows (skip rows j) exports output
               case = head "defn"
                 let name = ident (word xs 1)
                   let params = parameters xs 3 []
                     let implementation = clauses rows j "" ""
                       if < implementation.next 0
                         string-append "ERROR: " implementation.code
-                        let fn-code = cat ["function ", name, "(", params, "){", implementation.code, "}"]
-                          declarations rows implementation.next (vec-push output fn-code)
+                        let fn-code = cat ["function ", name, "(", params, "){", implementation.code, "}", (expose exports 1 (word xs 1))]
+                          declarations rows implementation.next exports (vec-push output fn-code)
               else
                 string-append "ERROR: unsupported declaration: " head
 
@@ -441,7 +468,7 @@ defn compile [source: String] -> String ! pure
   id "018f0000-0000-7000-8000-000000000912"
   body
     let rows = filter (map (string-split source "\n") tokenize) present
-      declarations rows 0 [(prelude)]
+      declarations rows 0 [] [(prelude), "export const slop={};"]
 
 example "call inside a call"
   let row = tokenize "+ n (* 2 n)"
