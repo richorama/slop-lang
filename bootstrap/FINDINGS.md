@@ -205,3 +205,32 @@ implementation of all reference diagnostics. The next constraint is the
 small headroom for a larger compiler: consider a separately checked parser
 stage consuming these public records instead of growing one giant function
 invocation.
+
+### Finding 8: syntax depth and parser call depth are different things
+
+Starting from `72320b1`, the first standalone parser used recursive descent
+and returned a flat vector of nodes. A function call with 128 arguments and
+**no nested delimiters** failed with `R_DEPTH` in the checked build. The
+loop consumed two call frames per sibling, even though the result was flat.
+
+**Decision:** fold over tokens. Save unfinished groups in a second vector,
+with an index back to the parent frame. Closing a group appends its node to
+the output and resumes the saved frame, without popping or copying the
+stack. The nodes themselves form a postorder table with integer child IDs.
+Both builds handle a 512-argument call, accept 128 nested calls and report
+`E_LIMIT` on opening the 129th. No runtime limits changed. The first corpus
+check compared 2,491 nodes in 702 inline expressions including compiler code.
+
+| Name tokens in a flat call | Ticks, first fold implementation |
+| ---: | ---: |
+| 64 | 17,024 |
+| 128 | 42,112 |
+| 256 | 116,864 |
+| 512 | 364,672 |
+
+These probes include generating the token vector and checking the root ID,
+not scanning or facade validation. The fold fixes depth, **not** quadratic
+copying. At 512 siblings the `vec-push` site for child IDs alone accounts
+for 131,840 ticks; the node vector also grows by repeated append. `vec-scan`
+works well for one output per input, but here some tokens emit no nodes.
+The next question is how to build variable-length immutable outputs cheaply.

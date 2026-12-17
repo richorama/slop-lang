@@ -17,8 +17,8 @@ npm ci
 npm run bootstrap
 ```
 
-The command writes the third-generation compiler to `dist/seed.mjs` only
-after the checks pass. To try it on our arithmetic fixture:
+The command writes the third-generation compiler to `dist/seed.mjs` and
+the parser it built to `dist/arena.mjs` only after the checks pass. To try it on our arithmetic fixture:
 
 ```sh
 node --input-type=module <<'JS'
@@ -62,6 +62,37 @@ other malformed inputs can still give misleading results. It does not decode
 literal values. The emitter does not use these markers to reject input.
 Use `slop check` for authoritative diagnostics.
 
+## Parse an expression into a flat tree
+
+[arena.slop](arena.slop) is an independent parser stage built by the seed.
+It takes one row of `locate` output, not a source string. Try it after
+`npm run bootstrap`:
+
+```sh
+node --input-type=module <<'JS'
+import { slop as scanner } from './dist/seed.mjs';
+import { slop as parser } from './dist/arena.mjs';
+const [row] = scanner.locate('+ n (* 2 n)');
+const tree = parser.parse(row);
+console.log(tree.root, tree.nodes[tree.root]);
+// 6n { kind: 'CallExpr', raw: '', 'start-byte': 0n, 'end-byte': 11n,
+//      children: [0n, 1n, 5n] }
+JS
+```
+
+Indices are zero-based Slop integers. Children precede their parent, in
+source order, so a later pass can compute results from left to right.
+The first child of a call is its callee. `f` is a reference; `(f)` is a call.
+Atoms retain raw spelling, not decoded values. All byte ranges are half-open
+and relative to the original source. On failure `error` is a code, `root`
+is `-1n`, `nodes` is empty and the tree range points to the problem.
+
+This stage handles literals, references, calls and vectors. It does not
+parse declarations or layout, and the seed still emits JavaScript directly.
+[arena.mjs](arena.mjs) compares both Slop builds with the reference parser's
+inline trees on real files and targeted inputs. It also checks selected
+error codes and ranges, not complete diagnostic or recovery parity.
+
 ## What the check demonstrates
 
 [verify.mjs](verify.mjs) drives the following experiment. It does **not**
@@ -92,7 +123,7 @@ and `examples/` with the TypeScript lexer. Targeted cases cover CRLF,
 escapes, comments, operators, error codes, ranges and recovery. Lexical
 agreement does not imply support for compiling every file in the corpus.
 
-`npm test` runs these checks without saving a compiler. The same tests run
+`npm test` runs these checks without saving a compiler or parser. The same tests run
 against the extracted source kit in CI. A fixed point is evidence of
 self-compilation, not a proof of correctness or feature parity.
 
@@ -124,6 +155,5 @@ fixtures. The ordinary CLI remains the reference implementation.
 
 `node bootstrap/measure.mjs` reports each pass's fuel independently. The
 examples measure internal work; the exported functions also pay for boundary
-validation in the checked build. Next: broaden error coverage and validate
-the parser. The current seed emits code while parsing; it does not need
-recursive Slop data types or a host-provided syntax tree.
+validation in the checked build. The parser probes isolate expression width from scanning. See the
+[field notes](FINDINGS.md) for the remaining immutable append costs.

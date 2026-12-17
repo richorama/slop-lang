@@ -29,18 +29,37 @@ example "locate input"
 example "1400 rows"
   = (length (locate ${JSON.stringify('module lines' + '\n'.repeat(1399))})) 1400
 ` : '';
+// Isolate width from scanning and facade conversion. Generate one name
+// token per character; only the number of siblings changes between probes.
+const arena = await readFile('bootstrap/arena.slop', 'utf8');
+const widths = [64, 128, 256, 512];
+const expressions = `
+defn name-token [text: String] -> Token ! pure
+  body
+    Token :kind "name" :raw text :start-byte 0 :end-byte 1 :start-column 1 :end-column 2
+${widths.map(n => `
+example "parse ${n} siblings"
+  let xs = map (string-split "${'x'.repeat(n)}" "") name-token
+    let parsed = parse xs
+      = parsed.root ${n}
+`).join('')}`;
+
 const dir = await mkdtemp(join(tmpdir(), 'seed-measure-'));
-try {
-  const file = join(dir, 'seed.slop');
-  await writeFile(file, compiler + probes + locations);
+async function measure(name, source, count) {
+  const file = join(dir, name + '.slop');
+  await writeFile(file, source);
   const result = await runExamples(file, undefined, true);
-  assert.ok(result.results.length, JSON.stringify(result.diagnostics));
-  console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
-  for (const { label, outcome, failureCode, fuel } of result.results.slice(locations ? -5 : -3)) {
+  assert.ok(result.results.length >= count, JSON.stringify(result.diagnostics));
+  for (const { label, outcome, failureCode, fuel } of result.results.slice(-count)) {
     const hot = fuel.hotspots[0];
     console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
   }
   if (!result.ok) process.exitCode = 1;
+}
+try {
+  console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
+  await measure('seed', compiler + probes + locations, locations ? 5 : 3);
+  await measure('arena', arena + expressions, widths.length);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

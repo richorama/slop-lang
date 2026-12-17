@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkArena } from './arena.mjs';
 import { checkScanner } from './scanner.mjs';
 
 const dir = await mkdtemp(join(tmpdir(), 'slop-bootstrap-'));
@@ -45,6 +46,11 @@ try {
   assert.notEqual(inspect, source);
   const scanner = await generated('scanner', await three.compile(inspect));
   await checkScanner({ tokenize: scanner.tokenize, locate: three.locate, checkedLocate: initial.locate });
+
+  const checkedArena = await reference('bootstrap/arena.slop', 'arena');
+  const arenaJs = three.compile(await readFile('bootstrap/arena.slop', 'utf8'));
+  const arena = await generated('arena-output', arenaJs);
+  await checkArena({ locate: three.locate, parse: arena.parse, checkedParse: checkedArena.parse });
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
   // Exercise the original depth failure through the bounded compiler, not
@@ -96,7 +102,8 @@ defn message [] -> String ! pure
   console.log('Negative control: changed code generator turns double(7) from 14 into 9');
   if (process.argv.includes('--emit')) {
     await writeFile('dist/seed.mjs', third);
-    console.log('Wrote standalone compiler: dist/seed.mjs');
+    await writeFile('dist/arena.mjs', arenaJs);
+    console.log('Wrote standalone compiler and parser: dist/seed.mjs, dist/arena.mjs');
   }
 } finally {
   await rm(dir, { recursive: true, force: true });

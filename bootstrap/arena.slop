@@ -1,0 +1,176 @@
+module arena
+export Token Node Tree parse
+
+; One expression per arena. Input is a row from seed.locate, not source text.
+record Token
+  id "018f0000-0000-7000-8000-000000000930"
+  kind: String
+  raw: String
+  start-byte: Int
+  end-byte: Int
+  start-column: Int
+  end-column: Int
+
+; Children are earlier indices, in source order. A call includes its callee.
+record Node
+  id "018f0000-0000-7000-8000-000000000932"
+  kind: String
+  raw: String
+  start-byte: Int
+  end-byte: Int
+  children: Vec<Int>
+
+record Tree
+  id "018f0000-0000-7000-8000-000000000933"
+  nodes: Vec<Node>
+  root: Int
+  error: String
+  start-byte: Int
+  end-byte: Int
+
+; Save the parent on opening a delimiter. Entries are never overwritten;
+; parent points back to the active frame, not necessarily the previous slot.
+record Frame
+  first: Token
+  close: String
+  parent: Int
+  depth: Int
+  ids: Vec<Int>
+  comma: Bool
+
+record Read
+  nodes: Vec<Node>
+  saved: Vec<Frame>
+  frame: Frame
+  error: String
+  bad: Token
+
+defn token [xs: Vec<Token>, i: Int] -> Token ! pure
+  body
+    match at xs i
+      case Some t
+        t
+      case None
+        Token :kind "end" :raw "" :start-byte 0 :end-byte 0 :start-column 0 :end-column 0
+
+defn begin [first: Token, close: String, parent: Int, depth: Int] -> Frame ! pure
+  body
+    Frame :first first :close close :parent parent :depth depth :ids [] :comma false
+
+defn resume [nodes: Vec<Node>, saved: Vec<Frame>, frame: Frame] -> Read ! pure
+  body
+    Read :nodes nodes :saved saved :frame frame :error "" :bad frame.first
+
+defn fail [code: String, t: Token] -> Read ! pure
+  body
+    Read :nodes [] :saved [] :frame (begin t "" -1 0) :error code :bad t
+
+defn append [nodes: Vec<Node>, saved: Vec<Frame>, f: Frame, node: Node] -> Read ! pure
+  body
+    let ids = vec-push f.ids (length nodes)
+      let next = Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids ids :comma false
+        resume (vec-push nodes node) saved next
+
+defn atom-kind [t: Token] -> String ! pure
+  body
+    cond
+      case = t.kind "int"
+        "IntLitExpr"
+      case = t.kind "string"
+        "StringLitExpr"
+      case = t.kind "bool"
+        "BoolLitExpr"
+      case = t.kind "unit"
+        "UnitLitExpr"
+      case or (= t.kind "operator") (= t.kind "qualified_name")
+        "RefExpr"
+      case and (= t.kind "name") (not (special t.raw))
+        "RefExpr"
+      else
+        ""
+
+defn special [name: String] -> Bool ! pure
+  body
+    or (= name "let") (= name "if") (= name "match") (= name "cond") (= name "fn") (= name "field") (= name "with")
+
+defn problem [t: Token] -> Read ! pure
+  body
+    if or (= t.kind "E_STRING") (= t.kind "E_LAYOUT") (= t.kind "E_SYNTAX")
+      fail t.kind t
+      fail "E_SYNTAX" t
+
+defn open [s: Read, t: Token, close: String] -> Read ! pure
+  body
+    if >= s.frame.depth 128
+      fail "E_LIMIT" t
+      let child = begin t close (length s.saved) (+ s.frame.depth 1)
+        resume s.nodes (vec-push s.saved s.frame) child
+
+defn group [f: Frame, last: Token, kind: String] -> Node ! pure
+  body
+    Node :kind kind :raw "" :start-byte f.first.start-byte :end-byte last.end-byte :children f.ids
+
+defn close-group [s: Read, t: Token, f: Frame] -> Read ! pure
+  body
+    match at s.saved f.parent
+      case Some parent
+        cond
+          case f.comma
+            problem t
+          case = f.close "rbracket"
+            append s.nodes s.saved parent (group f t "VectorExpr")
+          case = (length f.ids) 0
+            let pair = Token :kind "empty" :raw "()" :start-byte f.first.start-byte :end-byte t.end-byte :start-column f.first.start-column :end-column t.end-column
+              problem pair
+          else
+            append s.nodes s.saved parent (group f t "CallExpr")
+      case None
+        problem t
+
+defn step [s: Read, t: Token] -> Read ! pure
+  body
+    let f = s.frame
+      cond
+        case != s.error ""
+          s
+        case = t.kind f.close
+          close-group s t f
+        case and (= f.close "rbracket") (> (length f.ids) 0) (not f.comma)
+          if = t.kind "comma"
+            resume s.nodes s.saved (Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids f.ids :comma true)
+            problem t
+        case = t.kind "lparen"
+          open s t "rparen"
+        case = t.kind "lbracket"
+          open s t "rbracket"
+        else
+          let kind = atom-kind t
+            if = kind ""
+              problem t
+              let node = Node :kind kind :raw t.raw :start-byte t.start-byte :end-byte t.end-byte :children []
+                append s.nodes s.saved f node
+
+defn reject [code: String, t: Token] -> Tree ! pure
+  body
+    Tree :nodes [] :root -1 :error code :start-byte t.start-byte :end-byte t.end-byte
+
+defn tree [nodes: Vec<Node>, first: Token, last: Token] -> Tree ! pure
+  body
+    Tree :nodes nodes :root (- (length nodes) 1) :error "" :start-byte first.start-byte :end-byte last.end-byte
+
+; A bare singleton is a value; (f) is a zero-argument call.
+defn parse [xs: Vec<Token>] -> Tree ! pure
+  id "018f0000-0000-7000-8000-000000000934"
+  body
+    let first = token xs 0
+      let last = token xs (- (length xs) 1)
+        let s = fold step (resume [] [] (begin first "" -1 0)) xs
+          cond
+            case != s.error ""
+              reject s.error s.bad
+            case or (> s.frame.depth 0) (= (length xs) 0)
+              reject "E_SYNTAX" s.frame.first
+            case = (length s.frame.ids) 1
+              tree s.nodes first last
+            else
+              tree (vec-push s.nodes (group s.frame last "CallExpr")) first last
