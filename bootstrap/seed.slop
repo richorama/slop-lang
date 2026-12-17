@@ -43,6 +43,19 @@ defn emit [s: Scan, token: String] -> Scan ! pure
   body
     Scan :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
 
+; Within a word, angle brackets delimit type arguments. Keep standalone
+; comparisons and the result arrow intact, and never split a quoted string.
+defn push-word [words: Vec<String>, token: String] -> Vec<String> ! pure
+  body
+    vec-push words token
+
+defn unquoted [s: Scan, piece: String] -> Scan ! pure
+  body
+    if or (= piece "->") (= piece "<=") (= piece ">=")
+      emit s piece
+      let words = fold push-word s.words (string-segments piece "<>")
+        Scan :indent s.indent :words words :quoted "" :escaped false :done false
+
 defn step [s: Scan, piece: String] -> Scan ! pure
   body
     cond
@@ -63,7 +76,7 @@ defn step [s: Scan, piece: String] -> Scan ! pure
       case or (= piece " ") (= piece "\r")
         s
       else
-        emit s piece
+        unquoted s piece
 
 defn tokenize [text: String] -> Line ! pure
   body
@@ -234,7 +247,7 @@ defn parameters [xs: Vec<String>, i: Int, names: Vec<String>] -> String ! pure
       cond
         case or (= token "]") (= token "")
           string-join names ","
-        case or (= i 3) (= (word xs (- i 1)) ",")
+        case = (length (string-split token ":")) 2
           let name = word (string-split token ":") 0
             parameters xs (+ i 1) (vec-push names (ident name))
         else

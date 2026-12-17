@@ -76,3 +76,16 @@ with disagreements in 699 physical lines (3,522 reference tokens) across the
 seed, probe and bundled `.slop` examples. For instance `Vec<Int>` was one
 word rather than four. Erasing type annotations hid this discrepancy from
 all three generations. Compare intermediate representations, not just outputs.
+
+**Fix:** split unquoted words on `<` and `>`, preserving standalone `->`,
+`<=` and `>=`. Select parameter names by their `name:` annotation, not by
+position after a comma: the old rule turned the `String` in `Result<Int,
+String>` into an extra JS parameter. The `offset` probe passes a second
+argument after such a type to catch that error at execution time.
+
+On the same original input this extra work raised tokenization to 355,759
+and compilation to 673,344 ticks. The 12,147-byte seed self-build took
+691,895 ticks. The [scanner check](scanner.mjs) found zero raw-token or
+indentation mismatches across 3,623 tokens in 11 files plus targeted cases.
+These are **not** full lexer equivalence checks: spacing conventions still
+matter, and we have not compared token kinds, spans, trivia or diagnostics.

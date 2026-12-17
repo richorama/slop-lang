@@ -1,5 +1,5 @@
 module probe
-export rate describe sum-down combine
+export rate describe sum-down combine offset
 
 record Band
   threshold: Int
@@ -46,6 +46,11 @@ defn combine [ns: Vec<Int>] -> Int ! pure
   id "018f0000-0000-7000-8000-000000000916"
   body
     fold add 0 (map (filter ns positive) sum-down)
+
+defn offset [items: Vec<Result<Int, String>>, base: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000927"
+  body
+    + base (length items)
 
 example "active offer"
   = (rate 3000 true) 0

@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkScanner } from './scanner.mjs';
 
 const dir = await mkdtemp(join(tmpdir(), 'slop-bootstrap-'));
 const cli = (...args) => execFileSync(process.execPath, ['dist/src/cli.js', ...args], { encoding: 'utf8' });
@@ -38,6 +39,12 @@ try {
   assert.equal(third, second, 'compiler generation 3 differs from generation 2');
   const three = await generated('three', third);
   console.log(`Fixed point: three identical generations, ${Buffer.byteLength(third)} bytes, SHA-256 ${createHash('sha256').update(third).digest('hex')}`);
+
+  // Expose the private scanner only in this disposable fourth build.
+  const inspect = source.replace('export compile', 'export compile tokenize');
+  assert.notEqual(inspect, source);
+  const scanner = await generated('scanner', await three.compile(inspect));
+  await checkScanner(scanner.tokenize);
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
   // Exercise the original depth failure through the bounded compiler, not
@@ -74,6 +81,8 @@ defn message [] -> String ! pure
   for (const s of ['', 'a', 'a🌍b', 'a; ', '🌍🍐']) await compare('describe', s);
   for (const n of [0n, 1n, 12n]) await compare('sum-down', n);
   for (const ns of [[], [-1n, 2n, 3n], [8n, 0n, 12n]]) await compare('combine', ns);
+  // A comma inside an erased type must not emit an extra JS parameter.
+  await compare('offset', [], 42n);
   console.log('Differential checks: records, branches, strings, recursion and vector functions agree with TypeScript compiler');
 
   // Negative control: change the compiler, not the program. Its output must

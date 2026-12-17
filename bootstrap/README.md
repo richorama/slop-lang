@@ -50,12 +50,18 @@ supply tokens, a parsed tree, type information or generated code to the seed.
 4. Import **three**. Compile [arithmetic](../examples/arithmetic.slop), check
    exact integers, exercise a precondition and break the implementation to
    exercise its postcondition. Compare [probe.slop](probe.slop) with the
-   reference compiler on 23 inputs covering records, Unicode, branching,
+   reference compiler on 24 inputs covering records, Unicode, branching,
    recursion and vectors. The reference compiler supplies expected behaviour,
    not the code for these later generations.
 5. Change the Slop emitter's `*` translation to `+` in memory. Have **three**
    compile that altered compiler. Have the altered compiler compile the
    **unchanged** arithmetic program. Its `double(7)` must change from 14 to 9.
+
+A separate [scanner check](scanner.mjs) has **three** build a disposable copy
+that exports its private tokenizer. Compare its raw tokens and indentation on
+all `.slop` files in `bootstrap/` and `examples/` with the TypeScript lexer,
+plus targeted CRLF, quote, comment and operator cases. This tests lexical
+agreement on the corpus, not support for compiling every file in it.
 
 `npm test` runs these checks without saving a compiler. The same tests run
 against the extracted source kit in CI. A fixed point is evidence of
@@ -68,7 +74,7 @@ backend for already checked programs that follow the formatting in the two
 fixtures. The ordinary CLI remains the reference implementation.
 
 - One module, function-only exports, one-line `defn` headers, simple parameter
-  types without internal commas, `id`, inline scalar contracts and `body`.
+  types (including nested generic arguments), `id`, inline scalar contracts and `body`.
   Blank lines and `;` comments are ignored. `example` blocks are skipped;
   run them with `slop test` separately.
 - Inline prefix calls, explicit parentheses for nested calls, vectors, private
