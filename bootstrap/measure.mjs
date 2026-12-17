@@ -21,14 +21,19 @@ example "long literal"
   let row = tokenize ${quoted}
     = row.words [${quoted}]
 `;
+// Earlier seed revisions did not have a location pass.
+const locations = compiler.includes('defn locate [') ? `
+example "locate input"
+  > (length (locate ${src})) 0
+` : '';
 const dir = await mkdtemp(join(tmpdir(), 'seed-measure-'));
 try {
   const file = join(dir, 'seed.slop');
-  await writeFile(file, compiler + probes);
+  await writeFile(file, compiler + probes + locations);
   const result = await runExamples(file, undefined, true);
   assert.ok(result.results.length, JSON.stringify(result.diagnostics));
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
-  for (const { label, outcome, failureCode, fuel } of result.results.slice(-3)) {
+  for (const { label, outcome, failureCode, fuel } of result.results.slice(locations ? -4 : -3)) {
     const hot = fuel.hotspots[0];
     console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
   }

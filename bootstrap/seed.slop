@@ -78,12 +78,65 @@ defn step [s: Scan, piece: String] -> Scan ! pure
       else
         unquoted s piece
 
+defn segments [text: String] -> Vec<String> ! pure
+  body
+    string-segments text " \r()[],;\"\\"
+
+defn start [] -> Scan ! pure
+  body
+    Scan :indent 0 :words [] :quoted "" :escaped false :done false
+
 defn tokenize [text: String] -> Line ! pure
   body
-    let pieces = string-segments text " \r()[],;\"\\"
-      let start = Scan :indent 0 :words [] :quoted "" :escaped false :done false
-        let end = fold step start pieces
-          Line :indent end.indent :words end.words
+    let end = fold step (start) (segments text)
+      Line :indent end.indent :words end.words
+
+; Location pass: keep spaces between tokens. Leading spaces are already
+; counted by step. Comments contribute to the next line's byte offset only.
+defn spaced [s: Scan, piece: String] -> Scan ! pure
+  body
+    if and (= piece " ") (not s.done) (= s.quoted "") (> (length s.words) 0)
+      emit s piece
+      step s piece
+
+record Token
+  raw: String
+  start-byte: Int
+  end-byte: Int
+  start-column: Int
+  end-column: Int
+
+record Cursor
+  byte: Int
+  column: Int
+  tokens: Vec<Token>
+
+defn advance [c: Cursor, raw: String] -> Cursor ! pure
+  body
+    let b = + c.byte (string-utf8-length raw)
+      let k = + c.column (string-length raw)
+        if = raw " "
+          Cursor :byte b :column k :tokens c.tokens
+          let t = Token :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
+            Cursor :byte b :column k :tokens (vec-push c.tokens t)
+
+; Line numbers are implicit in row order, including blank lines.
+record Index
+  next: Int
+  rows: Vec<Vec<Token>>
+
+defn locate-line [index: Index, text: String] -> Index ! pure
+  body
+    let s = fold spaced (start) (segments text)
+      let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
+        let end = fold advance begin s.words
+          let next = + index.next (+ 1 (string-utf8-length text))
+            Index :next next :rows (vec-push index.rows end.tokens)
+
+defn locate [source: String] -> Vec<Vec<Token>> ! pure
+  body
+    let index = fold locate-line (Index :next 0 :rows []) (string-split source "\n")
+      index.rows
 
 defn present [row: Line] -> Bool ! pure
   body
@@ -335,3 +388,7 @@ defn compile [source: String] -> String ! pure
 example "call inside a call"
   let row = tokenize "+ n (* 2 n)"
     = (expression row.words 0) "(_n + (2n * _n))"
+
+example "columns count scalars, byte offsets include comments and CRLF"
+  let token = Token :raw "\"🌍\"" :start-byte 9 :end-byte 15 :start-column 3 :end-column 6
+    = (locate ";🌍\r\n  \"🌍\"") [[], [token]]

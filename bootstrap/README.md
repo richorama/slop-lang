@@ -58,7 +58,8 @@ supply tokens, a parsed tree, type information or generated code to the seed.
    **unchanged** arithmetic program. Its `double(7)` must change from 14 to 9.
 
 A separate [scanner check](scanner.mjs) has **three** build a disposable copy
-that exports its private tokenizer. Compare its raw tokens and indentation on
+that exports its private tokenizer and location pass. Compare raw tokens,
+indentation, UTF-8 byte ranges and Unicode scalar columns on
 all `.slop` files in `bootstrap/` and `examples/` with the TypeScript lexer,
 plus targeted CRLF, quote, comment and operator cases. This tests lexical
 agreement on the corpus, not support for compiling every file in it.
@@ -93,7 +94,8 @@ fixtures. The ordinary CLI remains the reference implementation.
   input can produce incorrect or invalid JS, rather than a diagnostic. Never
   execute untrusted input. Use ordinary `slop build` for deployment.
 
-The next step towards replacing the TypeScript compiler is an independently
-verified token and source-span representation, followed by a validated parser
+`locate` computes spans separately; the emitter does not yet use them for
+errors. `node bootstrap/measure.mjs` reports each pass's fuel independently.
+Next: classify tokens and report lexical errors, then validate the parser
 and typechecker. The current seed emits code while parsing; it does not need
 recursive Slop data types or a host-provided syntax tree.

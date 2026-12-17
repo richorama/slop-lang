@@ -18,7 +18,7 @@ and a mutation of the emitter are tested by `npm run bootstrap`.
 
 ### Finding 1: character count became stack depth
 
-`node bootstrap/measure.mjs` appends three temporary examples and uses the
+`node bootstrap/measure.mjs` appends temporary examples and uses the
 same tracing path as `slop test --fuel`. The input is a **literal** in each
 example, not a facade argument. Each probe gets a fresh default budget. These
 are work units for entire assertions, not timings or exact phase accounting.
@@ -103,3 +103,29 @@ encoded bytes; the standalone seed uses `TextEncoder` (Node and browsers).
 Tests compare boundary values for all four widths with Node's byte count,
 including decomposed text, and check the fuel and integer limits. This is
 also useful for byte-limited fields and message framing outside compilers.
+
+The Slop `locate` pass reuses the scanner, retaining inter-token spaces and
+advancing the byte base by the full line (including comments and CR) plus
+LF. Blank lines remain in the index. The emitter doesn't pay for this pass.
+On the 14,092-byte seed, the checked compile and location probes used 777,697
+and 791,889 ticks **separately**. The scanner check verified raw tokens and
+spans for all 3,937 tokens across 775 lines, plus Unicode and CRLF cases.
+
+### Finding 5: a nearly empty source can exhaust the location budget
+
+`locate-line` used `vec-push` to append each row to the previous index. That
+site alone used 78,605 ticks for the seed. To isolate row count, use a file
+containing `module lines` and N−1 LF characters, and pass its path to
+`node bootstrap/measure.mjs`. Each row still needs its own index entry.
+
+| Rows | Location ticks | Of which: copying the row vector |
+| ---: | ---: | ---: |
+| 200 | 34,095 | 20,300 |
+| 400 | 107,795 | 80,600 |
+| 800 | 375,195 | 321,200 |
+| 1,400 | `R_FUEL` | 909,225 before exhaustion |
+
+The cost is quadratic, not a lexical problem. `map` can build a vector in
+one pass but cannot carry the next byte offset. `fold` can carry the offset
+but has to build the output by hand. Try a prefix scan before changing the
+representation of every immutable vector.
