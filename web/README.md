@@ -42,8 +42,7 @@ source embedded in links. The host still serves the static files.
 ## Publish to GitHub Pages
 
 The [Pages workflow](../.github/workflows/pages.yml) is **manual**. It does
-not run on pushes, pull requests or local builds. After reviewing the release
-and choosing distribution terms:
+not run on pushes, pull requests or local builds. After reviewing the release:
 
 1. Push the reviewed source, including the workflow, to the default branch of
    your GitHub repository. In **Settings → Pages → Build and deployment**,

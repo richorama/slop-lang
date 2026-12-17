@@ -56,8 +56,8 @@ beside the archives. This does not create a GitHub Release or publish to npm.
 
 ## Before a public release
 
-- Owner: choose licence terms for the compiler, examples and generated runtime.
-  This candidate is marked `UNLICENSED`; it does not grant redistribution rights.
+- Retain the [MIT licence](LICENSE) in both archives and the copyright and
+  permission notice in the generated runtime, including after bundling.
 - Review the name, [release notes](CHANGELOG.md), the two `tar -tzf` listings
   and changes to be committed. The source manifest excludes session notes,
   working logs, `.git`, `dist` and `node_modules`.

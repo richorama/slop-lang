@@ -227,4 +227,11 @@ baselines, mutation tests and generator comparisons.
 Run `npm test` for the compiler suite. [Build and verify the local archives](RELEASE.md)
 with `npm run preview`. Successful [CI runs on main](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
 keep the `slop-lang-preview` artifact for 14 days. The repository is public;
-the npm package remains private and unlicensed.
+the npm package remains private to prevent accidental publication.
+
+## Licence
+
+slop-lang is distributed under the [MIT License](LICENSE). This covers the
+compiler, examples, playground, generated runtime and app hosts. You choose
+the licence for your own programs. Keep the MIT notice when redistributing
+slop-lang code; the generated `slop-runtime.mjs` includes it.

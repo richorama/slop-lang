@@ -18,7 +18,7 @@ const cli = `${name}.tgz`, archive = `${name}-source.tar.gz`;
 const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
 async function buildSource() {
-  const allowed = ['package.json', 'package-lock.json', 'tsconfig.json', '.gitignore', '.github/workflows/ci.yml', '.github/workflows/pages.yml',
+  const allowed = ['LICENSE', 'package.json', 'package-lock.json', 'tsconfig.json', '.gitignore', '.github/workflows/ci.yml', '.github/workflows/pages.yml',
     'README.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASE.md', 'spec.md', 'learn.md', 'scripts/preview.mjs', 'scripts/site.mjs',
     'hosts/*.{html,mjs}', 'web/*.{md,html,css,js,png}', 'examples/README.md', 'test/playground.test.mjs',
     'src/*.ts', 'test/*.test.ts', 'design/*.md', 'design/decisions.test.ts', 'design/tsconfig.json',
@@ -52,6 +52,10 @@ async function smokeTest() {
   await fs.writeFile(path.join(app, 'package.json'), '{"private":true}');
   run(app, 'npm', 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(artifacts, cli));
   const installed = path.join(app, 'node_modules', pkg.name);
+  const licence = await fs.readFile(path.join(root, 'LICENSE'), 'utf8');
+  for (const dir of [source, installed]) {
+    assert.equal(await fs.readFile(path.join(dir, 'LICENSE'), 'utf8'), licence);
+  }
   const slop = (...args) => run(app, path.join(app, 'node_modules/.bin/slop'), ...args);
   assert.equal(slop('--version').trim(), pkg.version);
   assert.equal(JSON.parse(run(app, 'node_modules/.bin/slop-lang', '--version', '--json')).version, pkg.version);
@@ -86,6 +90,9 @@ async function smokeTest() {
   const quote = await invoke('[{"subtotal":3500,"discount":500,"tax":600,"premium":true,"remote":true,"blocked":false}]');
   assert.equal(JSON.parse(quote.body).value.value.total.$int, '4149');
   slop('build', commerce, '--out-dir', 'out');
+  for (const runtime of ['out/slop-runtime.mjs', 'deployment/public/modules/slop-runtime.mjs']) {
+    assert.ok((await fs.readFile(path.join(app, runtime), 'utf8')).includes(licence), runtime);
+  }
   const { slop: checkout } = await import(pathToFileURL(path.join(app, 'out/checkout.mjs')).href);
   assert.deepEqual(await checkout.quote({ subtotal: 3500n, discount: 500n, tax: 600n, premium: true, remote: true, blocked: false }),
     { tag: 'Ok', value: { net: 3000n, delivery: 549n, total: 4149n } });
