@@ -5,6 +5,9 @@ as a string. Its tokenizer, recursive expression parser, block translation,
 name handling and JavaScript emitter are written in Slop. It is small enough
 to compile itself under the reference compiler's default limits.
 
+See [field notes](FINDINGS.md) for measured language limitations, experiments
+and the decisions they informed.
+
 ## Reproduce it
 
 From the repository root or extracted source archive with Node 24:
