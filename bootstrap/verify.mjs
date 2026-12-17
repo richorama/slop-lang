@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkLayout } from './layout.mjs';
+import { checkForms } from './forms.mjs';
 import { checkArena } from './arena.mjs';
 import { checkScanner } from './scanner.mjs';
 
@@ -62,6 +63,10 @@ try {
   const arena = await generated('arena', arenaJs);
   await checkArena({ locate: three.locate, layout, parse: arena.parse, checkedParse: checkedArena.parse });
 
+  const formsJs = three.compile(await readFile('bootstrap/forms.slop', 'utf8'));
+  const parser = await generated('forms', formsJs);
+  await checkForms({ locate: three.locate, layout, parser, checked: await load(join(checked, 'forms.mjs')) });
+
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
   // Exercise the original depth failure through the bounded compiler, not
   // just the standalone generations (which have no Slop resource counters).
@@ -115,7 +120,8 @@ defn message [] -> String ! pure
     await writeFile('dist/seed.mjs', third);
     await writeFile('dist/layout.mjs', layoutJs);
     await writeFile('dist/arena.mjs', arenaJs);
-    console.log('Wrote standalone compiler, layout and parser: dist/seed.mjs, dist/layout.mjs, dist/arena.mjs');
+    await writeFile('dist/forms.mjs', formsJs);
+    console.log('Wrote standalone compiler, layout and parser: dist/seed.mjs, dist/layout.mjs, dist/arena.mjs, dist/forms.mjs');
   }
 } finally {
   await rm(dir, { recursive: true, force: true });

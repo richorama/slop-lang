@@ -8,7 +8,7 @@ const range = span => ({ 'start-byte': BigInt(span.startByte), 'end-byte': BigIn
 const atoms = new Set(['IntLitExpr', 'StringLitExpr', 'BoolLitExpr', 'UnitLitExpr', 'RefExpr']);
 
 // Require coverage for every inline expression, including record fields.
-function flatten(expr) {
+export function flatten(expr) {
   const nodes = [];
   function visit(e) {
     let items = [], raw = e.token?.raw ?? '';

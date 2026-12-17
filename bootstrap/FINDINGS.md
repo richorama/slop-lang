@@ -343,3 +343,21 @@ nested token vectors also costs fuel. Moving the short unquoted path into
 profile change. These are self-input measurements, so source sizes also
 changed. Keep both checks. A boundary breakdown in the profiler would be
 more actionable than an internal total alone.
+
+### Finding 13: a line is a useful unit of syntax, not a unit of validation
+
+The inline test on the first 14 files counted 5,182 nodes. Walking each
+module from its first line found **5,185**: a call with both same-line and
+indented arguments also needs its leading application. Matching all the
+subtrees selected by an oracle was not sufficient. The independent program
+check now compares every root, header, line range, child index and inline
+node with a projection of the reference CST. An unknown form or an extra
+line fails the check. Signatures and patterns are token lists here, not
+independently typed syntax trees.
+
+A declaration-local table keeps IDs small and bounds immutable prefix
+copying to one declaration. The standalone parser reads the whole file;
+the checked comparison calls `read-decl` on the same logical lines at each
+successive cursor. That repeats input validation. A checked handle for
+reusing validated immutable data across calls, or a bulk API with explicit
+budgets per item, would help tools on larger inputs.

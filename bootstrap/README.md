@@ -196,3 +196,25 @@ examples measure internal work; the exported functions also pay for boundary
 validation in the checked build. The probes isolate expression width and
 layout height from scanning. See the [field notes](FINDINGS.md) for the
 costs of immutable appends and the balanced join experiment.
+
+## Whole programs
+
+[forms.slop](forms.slop) reads the actual logical lines and chooses inline
+boundaries without a reference parser. After `npm run bootstrap`:
+
+```js
+import { slop as seed } from './dist/seed.mjs';
+import { slop as layout } from './dist/layout.mjs';
+import { slop as forms } from './dist/forms.mjs';
+const out = layout.layout(seed.locate('module m\nexample "ok"\n  true'));
+if (out.error) throw Error(out.error);
+const program = forms['read-program'](out.lines);
+console.log(program.decls[1].forms); // Inline, ExampleDecl
+```
+
+Each root owns a postorder `forms` array. The last item is the root. A
+form has a `kind`, raw `header` words, an inline `expr` arena (root -1
+when absent), child form indices and the subtree byte range. `next` is
+the next logical line. Errors discard the program and report a byte offset.
+The [oracle](forms.mjs) compares the whole representation, not semantic
+validity. Patterns, parameter and type syntax are retained as header words.

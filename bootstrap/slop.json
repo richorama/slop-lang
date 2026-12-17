@@ -3,6 +3,7 @@
   "modules": {
     "seed": "seed.slop",
     "layout": "layout.slop",
-    "arena": "arena.slop"
+    "arena": "arena.slop",
+    "forms": "forms.slop"
   }
 }

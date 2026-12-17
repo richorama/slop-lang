@@ -1,0 +1,350 @@
+module forms
+use seed [Token]
+use layout [Line]
+use arena [Tree parse]
+export Form Decl Program read-decl read-program word form
+
+; Each declaration owns its postorder table. The header retains the tokens
+; before an inline expression, e.g. [let, x, =]. No source text is reparsed.
+record Form
+  id "018f0000-0000-7000-8000-000000000940"
+  kind: String
+  header: Vec<String>
+  expr: Tree
+  children: Vec<Int>
+  start-byte: Int
+  end-byte: Int
+
+record Decl
+  id "018f0000-0000-7000-8000-000000000941"
+  forms: Vec<Form>
+  next: Int
+  error: String
+  byte: Int
+
+record Program
+  id "018f0000-0000-7000-8000-000000000942"
+  decls: Vec<Decl>
+  error: String
+  byte: Int
+
+defn blank [] -> Tree ! pure
+  body
+    Tree :nodes [] :root -1 :error "" :start-byte 0 :end-byte 0
+
+defn form [xs: Vec<Form>, i: Int] -> Form ! pure
+  id "018f0000-0000-7000-8000-000000000943"
+  body
+    match at xs i
+      case Some x
+        x
+      case None
+        Form :kind "" :header [] :expr (blank) :children [] :start-byte 0 :end-byte 0
+
+defn word [xs: Vec<String>, i: Int] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000944"
+  body
+    match at xs i
+      case Some x
+        x
+      case None
+        ""
+
+defn line [xs: Vec<Line>, i: Int] -> Line ! pure
+  body
+    match at xs i
+      case Some x
+        x
+      case None
+        Line :parent -2 :indent -1 :continued false :tokens []
+
+defn token [xs: Vec<Token>, i: Int] -> Token ! pure
+  body
+    match at xs i
+      case Some x
+        x
+      case None
+        Token :kind "" :raw "" :start-byte 0 :end-byte 0 :start-column 0 :end-column 0
+
+record Head
+  kind: String
+  count: Int
+
+defn head [kind: String, n: Int] -> Head ! pure
+  body
+    Head :kind kind :count n
+
+defn equals-index [xs: Vec<Token>, i: Int] -> Int ! pure
+  body
+    let t = token xs i
+      if or (= t.raw "=") (= t.raw "")
+        + i 1
+        equals-index xs (+ i 1)
+
+defn expression [xs: Vec<Token>, t: Token, child: Token] -> Head ! pure
+  body
+    cond
+      case = t.raw "let"
+        head "LetExpr" (equals-index xs 2)
+      case = t.raw "if"
+        head "IfExpr" 1
+      case = t.raw "cond"
+        head "CondExpr" 1
+      case = t.raw "match"
+        head "MatchExpr" 1
+      case = t.raw "fn"
+        head "FnExpr" (length xs)
+      case = child.kind ""
+        head "Inline" 0
+      case = child.kind "keyword"
+        if = t.raw "with"
+          head "WithExpr" 1
+          head "RecordInitExpr" 1
+      else
+        head "CallExpr" 0
+
+defn classify [parent: String, row: Line, t: Token, child: Token] -> Head ! pure
+  body
+    let n = length row.tokens
+      cond
+        case = parent ""
+          cond
+            case = t.raw "module"
+              head "ModuleDecl" n
+            case = t.raw "use"
+              head "UseDecl" n
+            case = t.raw "export"
+              head "ExportDecl" n
+            case = t.raw "record"
+              head "RecordDecl" n
+            case = t.raw "enum"
+              head "EnumDecl" n
+            case = t.raw "defn"
+              head "DefnDecl" n
+            case = t.raw "example"
+              head "ExampleDecl" n
+            else
+              head "" 0
+        case and (= t.raw "id") (or (= parent "RecordDecl") (= parent "EnumDecl") (= parent "DefnDecl"))
+          head "IdClause" 2
+        case = parent "RecordDecl"
+          head "RecordFieldDecl" n
+        case = parent "EnumDecl"
+          head "EnumCaseDecl" n
+        case = parent "DefnDecl"
+          cond
+            case = t.raw "requires"
+              head "RequiresClause" 1
+            case = t.raw "ensures"
+              head "EnsuresClause" 1
+            case = t.raw "reject"
+              head "RejectClause" 3
+            case or (= t.raw "body") (= t.raw "accept")
+              head "BodyClause" 1
+            else
+              head "" 0
+        case = parent "MatchExpr"
+          head "MatchArm" n
+        case = parent "CondExpr"
+          if = t.raw "else"
+            head "Else" 1
+            head "CondCase" 1
+        case or (= parent "RecordInitExpr") (= parent "WithExpr")
+          head "FieldInit" 1
+        else
+          expression row.tokens t child
+
+record Split
+  count: Int
+  header: Vec<String>
+  tail: Vec<Token>
+
+defn partition [s: Split, t: Token] -> Split ! pure
+  body
+    if > s.count 0
+      Split :count (- s.count 1) :header (vec-push s.header t.raw) :tail []
+      Split :count 0 :header s.header :tail (vec-push s.tail t)
+
+defn inline [xs: Vec<Token>] -> Tree ! pure
+  body
+    if = (length xs) 0
+      (blank)
+      parse xs
+
+defn bad [code: String, byte: Int] -> Decl ! pure
+  body
+    Decl :forms [] :next -1 :error code :byte byte
+
+defn signature [h: Vec<String>, offset: Int] -> Bool ! pure
+  body
+    let n = length h
+      and (= (word h offset) "[") (= (word h (- n 2)) "!") (= (word h (- n 1)) "pure")
+
+defn valid [k: String, row: Line, s: Split, t: Token] -> Bool ! pure
+  body
+    let h = s.header
+      let n = length h
+        let second = token row.tokens 1
+          cond
+            case or (= k "") (> s.count 0)
+              false
+            case = k "ModuleDecl"
+              and (= n 2) (or (= second.kind "name") (= second.kind "qualified_name"))
+            case or (= k "RecordDecl") (= k "EnumDecl")
+              and (= n 2) (= second.kind "name")
+            case = k "UseDecl"
+              and (>= n 5) (= (word h 2) "[") (= (word h (- n 1)) "]")
+            case = k "ExportDecl"
+              > n 1
+            case or (= k "ExampleDecl") (= k "IdClause")
+              and (= (length row.tokens) 2) (= second.kind "string")
+            case = k "RecordFieldDecl"
+              and (= t.kind "annotation") (>= n 2)
+            case = k "EnumCaseDecl"
+              = t.kind "name"
+            case = k "DefnDecl"
+              and (not row.continued) (= second.kind "name") (signature h 2)
+            case = k "FnExpr"
+              signature h 1
+            case = k "RejectClause"
+              and (= second.kind "qualified_name") (= (word h 2) "when")
+            case or (= k "BodyClause") (= k "CondExpr") (= k "Else") (= k "RecordInitExpr")
+              = (length row.tokens) 1
+            case = k "FieldInit"
+              = t.kind "keyword"
+            case = k "LetExpr"
+              or (and (= second.kind "name") (= n 3)) (= second.kind "annotation")
+            case = k "MatchArm"
+              and (= t.raw "case") (> n 1)
+            case = k "CondCase"
+              and (= t.raw "case") (> (length s.tail) 0)
+            case or (= k "IfExpr") (= k "MatchExpr") (= k "WithExpr")
+              > (length s.tail) 0
+            else
+              true
+
+defn phase [parent: String, before: String, child: Form] -> String ! pure
+  body
+    let k = child.kind
+      cond
+        case = before "done"
+          "error"
+        case = parent "CondExpr"
+          if = k "Else"
+            "done"
+            "case"
+        case = k "IdClause"
+          if = before ""
+            "id"
+            "error"
+        case != parent "DefnDecl"
+          "child"
+        case = k "BodyClause"
+          if = (= before "reject") (= (word child.header 0) "accept")
+            "done"
+            "error"
+        case = k "RejectClause"
+          "reject"
+        case = before "reject"
+          "error"
+        case = k "EnsuresClause"
+          "ensures"
+        case = before "ensures"
+          "error"
+        else
+          "requires"
+
+defn arity [k: String, n: Int, expr: Tree, state: String] -> Bool ! pure
+  body
+    cond
+      case = k "DefnDecl"
+        = state "done"
+      case = k "CondExpr"
+        and (>= n 2) (= state "done")
+      case = k "IfExpr"
+        = n 2
+      case or (= k "ExampleDecl") (= k "BodyClause") (= k "FnExpr") (= k "MatchArm") (= k "CondCase") (= k "Else")
+        = n 1
+      case or (= k "RecordDecl") (= k "EnumDecl") (= k "MatchExpr") (= k "RecordInitExpr") (= k "CallExpr") (= k "WithExpr")
+        > n 0
+      case = k "LetExpr"
+        if = expr.root -1
+          = n 2
+          = n 1
+      case or (= k "RequiresClause") (= k "EnsuresClause") (= k "RejectClause") (= k "FieldInit")
+        if = expr.root -1
+          = n 1
+          = n 0
+      else
+        = n 0
+
+defn children [lines: Vec<Line>, parent: Int, f: Form, state: String, d: Decl] -> Decl ! pure
+  body
+    let row = line lines d.next
+      if = row.parent parent
+        let more = visit lines d.next f.kind d.forms
+          if != more.error ""
+            more
+            let id = - (length more.forms) 1
+              let child = form more.forms id
+                let after = phase f.kind state child
+                  if = after "error"
+                    bad "E_SYNTAX" child.start-byte
+                    let next = Form :kind f.kind :header f.header :expr f.expr :children (vec-push f.children id) :start-byte f.start-byte :end-byte child.end-byte
+                      children lines parent next after more
+        if arity f.kind (length f.children) f.expr state
+          Decl :forms (vec-push d.forms f) :next d.next :error "" :byte 0
+          bad "E_LAYOUT" f.start-byte
+
+defn first-child [row: Line, i: Int] -> Token ! pure
+  body
+    if = row.parent i
+      token row.tokens 0
+      token [] 0
+
+defn visit [lines: Vec<Line>, i: Int, parent: String, forms: Vec<Form>] -> Decl ! pure
+  body
+    let row = line lines i
+      let first = token row.tokens 0
+        let last = token row.tokens (- (length row.tokens) 1)
+          let next = line lines (+ i 1)
+            let h = classify parent row first (first-child next i)
+              let pieces = fold partition (Split :count h.count :header [] :tail []) row.tokens
+                if valid h.kind row pieces first
+                  let expr = inline pieces.tail
+                    if = expr.error ""
+                      let f = Form :kind h.kind :header pieces.header :expr expr :children [] :start-byte first.start-byte :end-byte last.end-byte
+                        children lines i f "" (Decl :forms forms :next (+ i 1) :error "" :byte 0)
+                      bad expr.error expr.start-byte
+                  bad "E_SYNTAX" first.start-byte
+
+defn read-decl [lines: Vec<Line>, i: Int] -> Decl ! pure
+  id "018f0000-0000-7000-8000-000000000945"
+  body
+    visit lines i "" []
+
+defn roots [lines: Vec<Line>, i: Int, stage: Int, ds: Vec<Decl>] -> Program ! pure
+  body
+    if and (>= i (length lines)) (> stage 0)
+      Program :decls ds :error "" :byte 0
+      let d = read-decl lines i
+        let f = form d.forms (- (length d.forms) 1)
+          cond
+            case != d.error ""
+              Program :decls [] :error d.error :byte d.byte
+            case or (!= (= stage 0) (= f.kind "ModuleDecl")) (and (> stage 1) (= f.kind "UseDecl")) (and (> stage 2) (= f.kind "ExportDecl"))
+              Program :decls [] :error "E_SYNTAX" :byte f.start-byte
+            case or (= f.kind "ModuleDecl") (= f.kind "UseDecl")
+              roots lines d.next 1 (vec-push ds d)
+            case = f.kind "ExportDecl"
+              roots lines d.next 2 (vec-push ds d)
+            else
+              roots lines d.next 3 (vec-push ds d)
+
+defn read-program [lines: Vec<Line>] -> Program ! pure
+  id "018f0000-0000-7000-8000-000000000946"
+  body
+    roots lines 0 0 []
+
+example "no module is not a program"
+  = (read-program []) (Program :decls [] :error "E_SYNTAX" :byte 0)
