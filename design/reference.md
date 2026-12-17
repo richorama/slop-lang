@@ -117,9 +117,14 @@ loop. For long-running operations use a worker in a custom host.
 - **Scalar types:** `Int` (arbitrary-precision `bigint`, bounded by `maxIntBits`), `Bool` (`boolean`), `String` (Unicode scalar strings, bounded by `maxStringScalars`)
 - **Expressions:** integer/boolean/RFC 8259 string literals, inline and block-valued `let`, `if` (strictly `Bool` condition, lazy branches), direct forward/recursive named calls, `(f)` zero-argument calls, pure closures and named function values
 - **Data and control:** immutable `record` / `enum`, `field` (or dotted local paths), `with`, `Unit`, `Option`, `Result`, `Vec`, `match`, `cond`, `map`, `filter`, `filter-map`, `fold`, `div`, `rem` and executable `example` assertions.
-- **Primitives:** `+`, `-` (unary & binary), `*`, `<`, `<=`, `>`, `>=`, `=`, `!=`, `not`, `and`, `or` (≥2 args, short-circuiting), `string-length` (Unicode scalar count), `string-append`, `string-join`, `int-to-string`, `int-abs`, `int-min`, `int-max`, `int-sqrt`
+- **Primitives:** `+`, `-` (unary & binary), `*`, `<`, `<=`, `>`, `>=`, `=`, `!=`, `not`, `and`, `or` (≥2 args, short-circuiting), `string-length` (Unicode scalar count), `string-append`, `string-join`, `string-split`, `int-to-string`, `int-abs`, `int-min`, `int-max`, `int-sqrt`
 - **Runtime guarantees:** frozen `slop` ES module facade with async-only methods (never throws synchronously), exact arity & runtime type validation (`B_ARITY`/`B_TYPE`), internal & external contract enforcement (`C_REQUIRES`/`C_ENSURES` without leaking input values), shared invocation-scoped fuel/depth/size budgets (`R_FUEL`/`R_DEPTH`/`R_SIZE`) with O(1) V8 `BigInt` preflight, and UTF-16-column Source Map v3 without embedded `sourcesContent`.
 - **Reproducible builds:** atomic sibling-directory staging + lockfile; the destination must not already exist (`E_OUTPUT_EXISTS`), byte-for-byte deterministic output, and honest `build-manifest.json` evidence (`static: "pass"`, `examples: "not-run"`, `integration: "not-run"`).
+
+`string-split text separator` returns `Vec<String>`. A non-empty separator
+matches literal, non-overlapping occurrences from the left, keeping empty fields.
+An empty separator produces one string per Unicode scalar, so splitting `""`
+by `""` gives `[]`. The vector limit applies in both cases.
 
 Use single-line function headers and two-space indentation. Contract predicates
 use a restricted pure expression subset: no calls to user functions; `result`

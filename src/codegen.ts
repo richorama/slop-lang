@@ -253,7 +253,7 @@ function collectPatternBindings(
 // Eager primitives with the uniform (budget, ...args, owner, location) ABI.
 const runtimeHelpers = {
   "int-abs": "intAbs", "int-min": "intMin", "int-max": "intMax", "int-sqrt": "intSqrt",
-  "int-to-string": "intToString", "string-join": "strJoin", "string-length": "strLen", "string-append": "strAppend",
+  "int-to-string": "intToString", "string-join": "strJoin", "string-split": "strSplit", "string-length": "strLen", "string-append": "strAppend",
   length: "vecLen", at: "vecAt", "vec-push": "vecPush", "vec-concat": "vecConcat",
   map: "vecMap", filter: "vecFilter", "filter-map": "vecFilterMap", fold: "vecFold",
 } as const;

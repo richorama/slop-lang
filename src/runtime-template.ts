@@ -916,6 +916,18 @@ export function strAppend(budget, a, b, declarationId, location) {
   return makeStr(a.value + b.value, total, budget);
 }
 
+export function strSplit(budget, text, separator, declarationId, location) {
+  chargeFuel(budget, 1 + text.scalars + separator.scalars, declarationId, location);
+  if (!separator.scalars) {
+    preflightVecLen(budget, text.scalars, declarationId, location);
+    return Array.from(text.value, ch => makeStr(ch, 1, budget));
+  }
+  // One extra field detects overflow without materialising the rest.
+  const parts = text.value.split(separator.value, budget.maxVectorLength + 1);
+  preflightVecLen(budget, parts.length, declarationId, location);
+  return parts.map(part => makeStr(part, Array.from(part).length, budget));
+}
+
 export function strJoin(budget, parts, separator, declarationId, location) {
   chargeFuel(budget, 1 + parts.length, declarationId, location);
   let total = Math.max(0, parts.length - 1) * separator.scalars;

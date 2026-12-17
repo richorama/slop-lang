@@ -553,3 +553,30 @@ defn decimal [x: Int] -> String ! pure
   t.after(tight.cleanup);
   await assert.rejects(tight.slop.root(n * n), { code: "R_FUEL" });
 });
+
+test("string-split preserves empty fields, Unicode scalars and vector limits", async t => {
+  const mod = await compileAndLoad(`module pieces
+export split sizes
+
+defn split [s: String, sep: String] -> Vec<String> ! pure
+  id "018f0000-0000-7000-8000-000000000910"
+  body
+    string-split s sep
+
+defn sizes [s: String] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000911"
+  body
+    map (string-split s "🍐")
+      fn [piece: String] -> Int ! pure
+        string-length piece
+`, { ...DEFAULT_PROFILE, maxVectorLength: 4 });
+  t.after(mod.cleanup);
+  const { split, sizes } = mod.slop;
+  assert.deepEqual(await split("", ""), []);
+  assert.deepEqual(await split("", "."), [""]);
+  assert.deepEqual(await split("::a::::", "::"), ["", "a", "", ""]);
+  assert.deepEqual(await split("a🍐e\u0301", ""), ["a", "🍐", "e", "\u0301"]);
+  assert.deepEqual(await sizes("🍉a🍐🍐🍇"), [2n, 0n, 1n]);
+  await assert.rejects(split("12345", ""), { code: "R_SIZE" });
+  await assert.rejects(split("....", "."), { code: "R_SIZE" });
+});

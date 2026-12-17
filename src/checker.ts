@@ -2217,6 +2217,8 @@ export function checkModule(
         return checkFixed([T_INT], { kind: "Option", element: T_INT });
       case "int-to-string":
         return checkFixed([T_INT], T_STRING);
+      case "string-split":
+        return checkFixed([T_STRING, T_STRING], { kind: "Vec", element: T_STRING });
       case "string-join":
         return checkFixed([{ kind: "Vec", element: T_STRING }, T_STRING], T_STRING);
       case "string-length":
