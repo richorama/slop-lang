@@ -1,0 +1,186 @@
+module layout
+export Token Line Layout layout
+
+; Input is the unmodified rows of seed.locate, including empty rows.
+record Token
+  id "018f0000-0000-7000-8000-000000000930"
+  kind: String
+  raw: String
+  start-byte: Int
+  end-byte: Int
+  start-column: Int
+  end-column: Int
+
+; Logical lines stay in source order. A root has parent -1; other parents
+; are earlier indices in the output, not physical line numbers.
+record Line
+  id "018f0000-0000-7000-8000-000000000935"
+  parent: Int
+  indent: Int
+  continued: Bool
+  tokens: Vec<Token>
+
+record Layout
+  id "018f0000-0000-7000-8000-000000000936"
+  lines: Vec<Line>
+  error: String
+  start-byte: Int
+  end-byte: Int
+
+record Balance
+  parens: Int
+  brackets: Int
+  error: String
+  start-byte: Int
+  end-byte: Int
+
+defn fail [code: String, t: Token] -> Balance ! pure
+  body
+    Balance :parens 0 :brackets 0 :error code :start-byte t.start-byte :end-byte t.end-byte
+
+defn balance [parens: Int, brackets: Int] -> Balance ! pure
+  body
+    Balance :parens parens :brackets brackets :error "" :start-byte 0 :end-byte 0
+
+; Like the reference layout pass, count the two kinds separately. The
+; expression parser checks the order of the closing delimiters.
+defn scan [b: Balance, t: Token] -> Balance ! pure
+  body
+    cond
+      case != b.error ""
+        b
+      case or (= t.kind "E_LAYOUT") (= t.kind "E_STRING") (= t.kind "E_SYNTAX")
+        fail t.kind t
+      case and (or (= t.kind "lparen") (= t.kind "lbracket")) (>= (+ b.parens b.brackets) 128)
+        fail "E_LIMIT" t
+      case = t.kind "lparen"
+        balance (+ b.parens 1) b.brackets
+      case = t.kind "lbracket"
+        balance b.parens (+ b.brackets 1)
+      case = t.kind "rparen"
+        if = b.parens 0
+          fail "E_SYNTAX" t
+          balance (- b.parens 1) b.brackets
+      case = t.kind "rbracket"
+        if = b.brackets 0
+          fail "E_SYNTAX" t
+          balance b.parens (- b.brackets 1)
+      else
+        b
+
+record Cursor
+  count: Int
+  ancestors: Vec<Int>
+  line: Line
+  depth: Balance
+
+defn complete [s: Cursor] -> Bool ! pure
+  body
+    and (= s.depth.parens 0) (= s.depth.brackets 0)
+
+; Only a dedent needs a shorter path. Rebuild the retained prefix, bounded
+; by the syntax nesting limit, never by the number of lines in the file.
+defn prefix [ids: Vec<Int>, spaces: Int] -> Vec<Int> ! pure
+  body
+    if < spaces 2
+      []
+      let kept = prefix ids (- spaces 2)
+        match at ids (length kept)
+          case Some id
+            vec-push kept id
+          case None
+            kept
+
+defn path [s: Cursor, spaces: Int] -> Vec<Int> ! pure
+  body
+    cond
+      case = spaces 0
+        []
+      case = spaces s.line.indent
+        s.ancestors
+      case < spaces s.line.indent
+        prefix s.ancestors spaces
+      case and (> s.count 0) (= spaces (+ s.line.indent 2))
+        vec-push s.ancestors (- s.count 1)
+      else
+        []
+
+defn parent [ids: Vec<Int>] -> Int ! pure
+  body
+    match at ids (- (length ids) 1)
+      case Some id
+        id
+      case None
+        -1
+
+defn start [s: Cursor, row: Vec<Token>, first: Token] -> Cursor ! pure
+  body
+    let indent = - first.start-column 1
+      let ids = path s indent
+        cond
+          case != indent (* 2 (length ids))
+            Cursor :count s.count :ancestors [] :line s.line :depth (fail "E_LAYOUT" first)
+          case >= (length ids) 128
+            Cursor :count s.count :ancestors [] :line s.line :depth (fail "E_LIMIT" first)
+          else
+            let line = Line :parent (parent ids) :indent indent :continued false :tokens row
+              Cursor :count (+ s.count 1) :ancestors ids :line line :depth (fold scan s.depth row)
+
+defn advance [s: Cursor, row: Vec<Token>] -> Cursor ! pure
+  body
+    cond
+      case != s.depth.error ""
+        s
+      case complete s
+        match at row 0
+          case Some first
+            start s row first
+          case None
+            s
+      else
+        let line = Line :parent s.line.parent :indent s.line.indent :continued true :tokens (vec-concat s.line.tokens row)
+          Cursor :count s.count :ancestors s.ancestors :line line :depth (fold scan s.depth row)
+
+defn present [row: Vec<Token>] -> Bool ! pure
+  body
+    > (length row) 0
+
+defn logical [s: Cursor] -> Line ! pure
+  body
+    s.line
+
+defn finish [states: Vec<Cursor>, last: Cursor] -> Layout ! pure
+  body
+    cond
+      case != last.depth.error ""
+        Layout :lines [] :error last.depth.error :start-byte last.depth.start-byte :end-byte last.depth.end-byte
+      case complete last
+        Layout :lines (map (filter states complete) logical) :error "" :start-byte 0 :end-byte 0
+      else
+        match at last.line.tokens (- (length last.line.tokens) 1)
+          case Some t
+            Layout :lines [] :error "E_SYNTAX" :start-byte t.start-byte :end-byte t.end-byte
+          case None
+            Layout :lines [] :error "E_SYNTAX" :start-byte 0 :end-byte 0
+
+defn layout [rows: Vec<Vec<Token>>] -> Layout ! pure
+  id "018f0000-0000-7000-8000-000000000937"
+  body
+    let blank = Line :parent -1 :indent 0 :continued false :tokens []
+      let initial = Cursor :count 0 :ancestors [] :line blank :depth (balance 0 0)
+        let states = vec-scan advance initial (filter rows present)
+          match at states (- (length states) 1)
+            case Some last
+              finish states last
+            case None
+              Layout :lines [] :error "" :start-byte 0 :end-byte 0
+
+example "blank rows do not become parents"
+  let root = Token :kind "name" :raw "f" :start-byte 0 :end-byte 1 :start-column 1 :end-column 2
+    let arg = Token :kind "name" :raw "x" :start-byte 5 :end-byte 6 :start-column 3 :end-column 4
+      let out = layout [[root], [], [arg]]
+        = out.lines [(Line :parent -1 :indent 0 :continued false :tokens [root]), (Line :parent 0 :indent 2 :continued false :tokens [arg])]
+
+example "an indented first line is not a root"
+  let bad = Token :kind "name" :raw "x" :start-byte 2 :end-byte 3 :start-column 3 :end-column 4
+    = (layout [[bad]]) (Layout :lines [] :error "E_LAYOUT" :start-byte 2 :end-byte 3)

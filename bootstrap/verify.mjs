@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkLayout } from './layout.mjs';
 import { checkArena } from './arena.mjs';
 import { checkScanner } from './scanner.mjs';
 
@@ -46,6 +47,12 @@ try {
   assert.notEqual(inspect, source);
   const scanner = await generated('scanner', await three.compile(inspect));
   await checkScanner({ tokenize: scanner.tokenize, locate: three.locate, checkedLocate: initial.locate });
+
+  cli('test', 'bootstrap/layout.slop');
+  const checkedLayout = await reference('bootstrap/layout.slop', 'layout');
+  const layoutJs = three.compile(await readFile('bootstrap/layout.slop', 'utf8'));
+  const { layout } = await generated('layout-output', layoutJs);
+  await checkLayout({ locate: three.locate, layout, checkedLayout: checkedLayout.layout });
 
   cli('test', 'bootstrap/arena.slop');
   const checkedArena = await reference('bootstrap/arena.slop', 'arena');
@@ -103,8 +110,9 @@ defn message [] -> String ! pure
   console.log('Negative control: changed code generator turns double(7) from 14 into 9');
   if (process.argv.includes('--emit')) {
     await writeFile('dist/seed.mjs', third);
+    await writeFile('dist/layout.mjs', layoutJs);
     await writeFile('dist/arena.mjs', arenaJs);
-    console.log('Wrote standalone compiler and parser: dist/seed.mjs, dist/arena.mjs');
+    console.log('Wrote standalone compiler, layout and parser: dist/seed.mjs, dist/layout.mjs, dist/arena.mjs');
   }
 } finally {
   await rm(dir, { recursive: true, force: true });

@@ -5,7 +5,7 @@ import { glob, readFile } from 'node:fs/promises';
 import { lex } from '../dist/src/lexer.js';
 import { DEFAULT_PROFILE } from '../dist/src/profile.js';
 
-function entry(kind, raw, span) {
+export function entry(kind, raw, span) {
   return {
     kind, raw,
     'start-byte': BigInt(span.startByte), 'end-byte': BigInt(span.endByte),

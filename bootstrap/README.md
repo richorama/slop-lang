@@ -18,7 +18,7 @@ npm run bootstrap
 ```
 
 The command writes the third-generation compiler to `dist/seed.mjs` and
-the parser it built to `dist/arena.mjs` only after the checks pass. To try
+the layout and expression stages to `dist/layout.mjs` and `dist/arena.mjs` only after the checks pass. To try
 the compiler on our arithmetic fixture:
 
 ```sh
@@ -62,6 +62,34 @@ validator: unsupported escapes, invalid names, bare CR, numeric limits and
 other malformed inputs can still give misleading results. It does not decode
 literal values. The emitter does not use these markers to reject input.
 Use `slop check` for authoritative diagnostics.
+
+## Group physical rows into logical lines
+
+[layout.slop](layout.slop) consumes the complete output of `locate`. It skips
+empty and comment-only rows, joins rows inside parentheses and brackets,
+and enforces two-space child steps and matching dedents. The output is a
+flat tree in source order. Each line contains its tokens, indentation in
+spaces, a `continued` flag and the index of its parent (`-1n` for a root).
+
+```sh
+node --input-type=module <<'JS'
+import { slop as scanner } from './dist/seed.mjs';
+import { slop as blocks } from './dist/layout.mjs';
+import { slop as parser } from './dist/arena.mjs';
+const rows = scanner.locate('example "sum"\n  = (+ 1\n       2) 3');
+const out = blocks.layout(rows);
+console.log(out.lines.map(l => l.parent)); // [-1n, 0n]
+console.log(out.lines[1].continued);       // true
+console.log(parser.parse(out.lines[1].tokens).root); // 6n
+JS
+```
+
+On failure, `lines` is empty and `error`, `start-byte` and `end-byte`
+identify a single problem. Like the reference layout stage this counts
+parentheses and brackets separately. The expression stage is responsible
+for catching crossed delimiters. Layout does not check declaration syntax,
+parse blocks as expressions or attempt error recovery. The standalone seed
+compiler still uses its original block parser for code generation.
 
 ## Parse an expression into a flat tree
 

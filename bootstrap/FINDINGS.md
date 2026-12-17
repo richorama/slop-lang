@@ -252,3 +252,33 @@ to 394,075 ticks. The hotspot is still appending to the output, not deciding
 what the leading name means. TypeScript still supplies expression boundaries
 for the corpus comparison; parsing complete modules independently will need
 a layout pass.
+
+### Finding 10: `vec-scan` retains intermediate values, including growing ones
+
+Starting at `7bfdcb0`, the new layout stage takes `locate` rows from a whole
+file. Parents are earlier line IDs, not nested records. The active ancestor
+path changes only on an indent or dedent. The default syntax nesting limit
+bounds the path, independent of file length. `vec-scan` emits a state for each
+nonempty physical row; filtering closed states gives logical lines. Both
+builds matched the reference layout function on 1,131 logical lines across
+13 files, plus 1,400 short rows and nesting boundaries. Only one logical line
+in that corpus crossed physical rows, so agreement alone says little about
+how this design scales with long continuations.
+
+`node bootstrap/measure.mjs` builds one-token rows and checks either the
+number of roots or the size of a single parenthesized group. The latter adds
+two delimiter rows. Neither workload includes scanning or facade conversion.
+
+| Names | Separate lines | One group |
+| ---: | ---: | ---: |
+| 128 | 29,529 | 30,805 |
+| 256 | 58,969 | 77,461 |
+| 512 | 117,849 | 219,925 |
+| 1,024 | 235,609 | 701,461 |
+
+At 1,024 rows, `vec-concat` alone accounts for 527,875 ticks. Worse, the
+scan retains **all** growing prefixes until projection. This is a problem of
+what we put in the accumulator, not the cost of `vec-scan` itself. Next:
+store row boundaries instead and join only completed spans. A useful tooling
+improvement would be to report cumulative copied elements alongside fuel at
+vector hotspots. Fuel does not measure retained memory.

@@ -52,7 +52,8 @@ function mergeSpan(a: ByteSpan, b: ByteSpan): ByteSpan {
   };
 }
 
-function buildLogicalLines(
+/** @internal Also used as the bootstrap layout oracle, before parsing declarations. */
+export function buildLogicalLines(
   tokens: Token[],
   profile: BuildProfile,
   diagnostics: Diagnostic[],

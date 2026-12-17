@@ -44,6 +44,43 @@ example "parse ${n} siblings"
       = parsed.root ${n}
 `).join('')}`;
 
+// Same token payload, either as separate roots or inside one open group.
+// Measure the cost of line growth separately from source scanning.
+const layout = await readFile('bootstrap/layout.slop', 'utf8');
+const heights = [128, 256, 512, 1024];
+const rows = `
+defn sample-kind [raw: String] -> String ! pure
+  body
+    cond
+      case = raw "("
+        "lparen"
+      case = raw ")"
+        "rparen"
+      else
+        "name"
+
+defn sample-row [raw: String] -> Vec<Token> ! pure
+  body
+    [(Token :kind (sample-kind raw) :raw raw :start-byte 0 :end-byte 1 :start-column 1 :end-column 2)]
+
+defn names [text: String] -> Vec<Vec<Token>> ! pure
+  body
+    map (string-split text "") sample-row
+${heights.map(n => `
+example "layout ${n} roots"
+  let out = layout (names "${'x'.repeat(n)}")
+    = (length out.lines) ${n}
+
+example "layout ${n} continuations"
+  let open = vec-push (names "${'x'.repeat(n)}") (sample-row ")")
+    let out = layout (vec-concat [(sample-row "(")] open)
+      match at out.lines 0
+        case Some first
+          and (= (length out.lines) 1) (= (length first.tokens) ${n + 2})
+        case None
+          false
+`).join('')}`;
+
 const dir = await mkdtemp(join(tmpdir(), 'seed-measure-'));
 async function measure(name, source, count) {
   const file = join(dir, name + '.slop');
@@ -60,6 +97,7 @@ try {
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
   await measure('seed', compiler + probes + locations, locations ? 5 : 3);
   await measure('arena', arena + expressions, widths.length);
+  await measure('layout', layout + rows, heights.length * 2);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
