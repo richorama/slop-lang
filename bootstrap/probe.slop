@@ -1,0 +1,57 @@
+module probe
+export rate describe sum-down combine
+
+record Band
+  threshold: Int
+  amount: Int
+
+defn rate [n: Int, premium: Bool] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000913"
+  body
+    let band = Band :threshold 3000 :amount 125
+      cond
+        case < n 0
+          - n -1
+        case and premium (>= n band.threshold)
+          0
+        else
+          + band.amount (* 2 n)
+
+defn describe [text: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000914"
+  body
+    let parts = string-split text ""
+      match at parts 1
+        case Some second
+          string-join ["second; (\"quoted\")", second] ": " ; not part of the string
+        case None
+          "too short"
+
+defn sum-down [n: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000915"
+  body
+    if <= n 0
+      0
+      + n (sum-down (- n 1))
+
+defn add [acc: Int, n: Int] -> Int ! pure
+  body
+    + acc n
+
+defn positive [n: Int] -> Bool ! pure
+  body
+    > n 0
+
+defn combine [ns: Vec<Int>] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000916"
+  body
+    fold add 0 (map (filter ns positive) sum-down)
+
+example "active offer"
+  = (rate 3000 true) 0
+
+example "non-BMP scalar"
+  = (describe "a🌍b") "second; (\"quoted\"): 🌍"
+
+example "aggregate"
+  = (combine [-1, 2, 3]) 9

@@ -1,5 +1,13 @@
 # slop-lang preview notes
 
+## Unreleased
+
+- `npm run bootstrap` verifies a self-compiling Slop subset and writes the
+  standalone compiler to `dist/seed.mjs`. See `bootstrap/README.md` in the
+  source archive. The regular CLI still uses the TypeScript compiler.
+- New reserved primitive `string-split text separator` returns `Vec<String>`.
+  Use an empty separator for Unicode scalars. Rename conflicting bindings.
+
 ## 0.5.0-stage2.4 — 2026-12-17
 
 - `slop build --app FUNCTION` emits a static browser runner and a Node 24

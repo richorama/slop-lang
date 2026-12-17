@@ -25,6 +25,13 @@ node --enable-source-maps -e '
 '
 ```
 
+### Self-compiling seed
+
+Run `npm run bootstrap` in the source checkout to build and verify a
+[small compiler written in Slop](../bootstrap/README.md). It compiles its own
+source to a standalone ES module, `dist/seed.mjs`. It demonstrates a subset,
+not a replacement for the typechecker or the resource-bounded CLI.
+
 ### Exit Codes
 
 | Code | Meaning |

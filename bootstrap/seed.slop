@@ -1,0 +1,321 @@
+module seed
+export compile
+
+; A small compiler for checked, single-module Slop. Indices are zero-based.
+record Line
+  indent: Int
+  words: Vec<String>
+
+record Part
+  code: String
+  next: Int
+
+defn word [xs: Vec<String>, i: Int] -> String ! pure
+  body
+    match at xs i
+      case Some item
+        item
+      case None
+        ""
+
+defn line [xs: Vec<Line>, i: Int] -> Line ! pure
+  body
+    match at xs i
+      case Some item
+        item
+      case None
+        Line :indent -1 :words []
+
+defn cat [pieces: Vec<String>] -> String ! pure
+  body
+    string-join pieces ""
+
+; Preserve quoted spelling, including escapes. Only unquoted semicolons
+; start comments. The compiler consumes source text, not a host token stream.
+defn flush [words: Vec<String>, token: String] -> Vec<String> ! pure
+  body
+    if = token ""
+      words
+      vec-push words token
+
+defn scan [chars: Vec<String>, i: Int, token: String, quoted: Bool, words: Vec<String>] -> Vec<String> ! pure
+  body
+    let ch = word chars i
+      let j = + i 1
+        cond
+          case = ch ""
+            flush words token
+          case and quoted (= ch "\\")
+            scan chars (+ j 1) (cat [token, ch, (word chars j)]) true words
+          case = ch "\""
+            scan chars j (string-append token ch) (not quoted) words
+          case quoted
+            scan chars j (string-append token ch) true words
+          case = ch ";"
+            flush words token
+          case or (= ch " ") (= ch "\r")
+            scan chars j "" false (flush words token)
+          case or (= ch "(") (= ch ")") (= ch "[") (= ch "]") (= ch ",")
+            scan chars j "" false (vec-push (flush words token) ch)
+          else
+            scan chars j (string-append token ch) false words
+
+defn spaces [chars: Vec<String>, i: Int] -> Int ! pure
+  body
+    if = (word chars i) " "
+      spaces chars (+ i 1)
+      i
+
+defn tokenize [text: String] -> Line ! pure
+  body
+    let chars = string-split text ""
+      let n = spaces chars 0
+        Line :indent n :words (scan chars n "" false [])
+
+defn present [row: Line] -> Bool ! pure
+  body
+    > (length row.words) 0
+
+; Prefix user identifiers and encode hyphens without colliding with underscores.
+defn ident [name: String] -> String ! pure
+  body
+    let simple = string-join (string-split name "-") "$"
+      string-append "_" (string-join (string-split simple ".") "._")
+
+defn digit [ch: String] -> Bool ! pure
+  body
+    or (= ch "0") (= ch "1") (= ch "2") (= ch "3") (= ch "4") (= ch "5") (= ch "6") (= ch "7") (= ch "8") (= ch "9")
+
+defn atom [text: String] -> String ! pure
+  body
+    let chars = string-split text ""
+      let first = word chars 0
+        cond
+          case or (= first "\"") (= text "true") (= text "false")
+            text
+          case or (digit first) (and (= first "-") (digit (word chars 1)))
+            string-append text "n"
+          else
+            ident text
+
+; Translate flat argument lists. Operators use JS infix syntax so boolean
+; operands still short circuit. This subset uses equality only on scalars.
+defn infix [op: String] -> String ! pure
+  body
+    cond
+      case = op "*"
+        "*"
+      case = op "="
+        "==="
+      case = op "!="
+        "!=="
+      case = op "and"
+        "&&"
+      case = op "or"
+        "||"
+      case or (= op "+") (= op "-") (= op "<") (= op ">") (= op "<=") (= op ">=")
+        op
+      else
+        ""
+
+defn invoke [op: String, args: Vec<String>] -> String ! pure
+  body
+    let symbol = infix op
+      let values = string-join args ","
+        cond
+          case = op "["
+            cat ["[", values, "]"]
+          case = op "{"
+            cat ["({", values, "})"]
+          case = op "not"
+            cat ["(!", values, ")"]
+          case and (= op "-") (= (length args) 1)
+            cat ["(-", values, ")"]
+          case != symbol ""
+            cat ["(", (string-join args (cat [" ", symbol, " "])), ")"]
+          else
+            cat [(ident op), "(", values, ")"]
+
+defn read-value [xs: Vec<String>, i: Int] -> Part ! pure
+  body
+    let token = word xs i
+      cond
+        case = token "("
+          call xs (+ i 1)
+        case = token "["
+          arguments xs (+ i 1) "[" []
+        else
+          Part :code (atom token) :next (+ i 1)
+
+defn arguments [xs: Vec<String>, i: Int, op: String, args: Vec<String>] -> Part ! pure
+  body
+    let token = word xs i
+      cond
+        case or (= token "") (= token ")") (= token "]")
+          Part :code (invoke op args) :next (+ i 1)
+        case = token ","
+          arguments xs (+ i 1) op args
+        case = op "{"
+          let key = word (string-split token ":") 1
+            let item = read-value xs (+ i 1)
+              let pair = cat [(ident key), ":", item.code]
+                arguments xs item.next op (vec-push args pair)
+        else
+          let item = read-value xs i
+            arguments xs item.next op (vec-push args item.code)
+
+defn call [xs: Vec<String>, i: Int] -> Part ! pure
+  body
+    let first = word xs (+ i 1)
+      if = (word (string-split first "") 0) ":"
+        arguments xs (+ i 1) "{" []
+        arguments xs (+ i 1) (word xs i) []
+
+defn expression [xs: Vec<String>, i: Int] -> String ! pure
+  body
+    let head = word xs i
+      if or (= head "(") (= head "[") (= (+ i 1) (length xs))
+        let literal = read-value xs i
+          literal.code
+        let application = call xs i
+          application.code
+
+; Block expressions become statements returning from the current function.
+; Part.next always points to the first unconsumed line or token.
+defn branch [rows: Vec<Line>, i: Int] -> Part ! pure
+  body
+    let header = line rows i
+      let yes = block rows (+ i 1)
+        if = (word header.words 0) "else"
+          yes
+          let rest = branch rows yes.next
+            let test = expression header.words 1
+              let js = cat ["if(", test, "){", yes.code, "}else{", rest.code, "}"]
+                Part :code js :next rest.next
+
+; The seed's only pattern is Some x followed by None, matching at.
+defn option [rows: Vec<Line>, i: Int] -> Part ! pure
+  body
+    let header = line rows i
+      let arm = line rows (+ i 1)
+        let value = ident (word arm.words 2)
+          let yes = block rows (+ i 2)
+            let no = block rows (+ yes.next 1)
+              let bind = cat ["const ", value, "=", (expression header.words 1), ";"]
+                let js = cat [bind, "if(", value, "!==undefined){", yes.code, "}else{", no.code, "}"]
+                  Part :code js :next no.next
+
+defn block [rows: Vec<Line>, i: Int] -> Part ! pure
+  body
+    let row = line rows i
+      let xs = row.words
+        let head = word xs 0
+          cond
+            case = head "let"
+              let tail = block rows (+ i 1)
+                let js = cat ["const ", (ident (word xs 1)), "=", (expression xs 3), ";", tail.code]
+                  Part :code js :next tail.next
+            case = head "if"
+              let yes = block rows (+ i 1)
+                let no = block rows yes.next
+                  let js = cat ["if(", (expression xs 1), "){", yes.code, "}else{", no.code, "}"]
+                    Part :code js :next no.next
+            case = head "cond"
+              branch rows (+ i 1)
+            case = head "match"
+              option rows i
+            else
+              Part :code (cat ["return ", (expression xs 0), ";"]) :next (+ i 1)
+
+; Parameter types have already been checked by the reference compiler.
+defn parameters [xs: Vec<String>, i: Int, names: Vec<String>] -> String ! pure
+  body
+    let token = word xs i
+      cond
+        case or (= token "]") (= token "")
+          string-join names ","
+        case or (= i 3) (= (word xs (- i 1)) ",")
+          let name = word (string-split token ":") 0
+            parameters xs (+ i 1) (vec-push names (ident name))
+        else
+          parameters xs (+ i 1) names
+
+defn clauses [rows: Vec<Line>, i: Int, before: String, after: String] -> Part ! pure
+  body
+    let row = line rows i
+      let head = word row.words 0
+        let j = + i 1
+          cond
+            case = head "id"
+              clauses rows j before after
+            case = head "requires"
+              let pre = cat [before, "if(!", (expression row.words 1), ")throw Error('C_REQUIRES');"]
+                clauses rows j pre after
+            case = head "ensures"
+              let post = cat [after, "if(!", (expression row.words 1), ")throw Error('C_ENSURES');"]
+                clauses rows j before post
+            case = head "body"
+              let result-code = block rows j
+                let js = cat [before, "const _result=(()=>{", result-code.code, "})();", after, "return _result;"]
+                  Part :code js :next result-code.next
+            else
+              Part :code "unsupported function clause" :next -1
+
+defn facade [xs: Vec<String>, i: Int, entries: Vec<String>] -> String ! pure
+  body
+    if >= i (length xs)
+      cat ["export const slop={", (string-join entries ","), "};"]
+      let name = word xs i
+        let entry = cat ["'", name, "':", (ident name)]
+          facade xs (+ i 1) (vec-push entries entry)
+
+defn skip [rows: Vec<Line>, i: Int] -> Int ! pure
+  body
+    let row = line rows i
+      if > row.indent 0
+        skip rows (+ i 1)
+        i
+
+defn declarations [rows: Vec<Line>, i: Int, output: Vec<String>] -> String ! pure
+  body
+    let row = line rows i
+      let xs = row.words
+        let head = word xs 0
+          let j = + i 1
+            cond
+              case >= i (length rows)
+                string-join output "\n"
+              case = head "module"
+                declarations rows j output
+              case = head "export"
+                declarations rows j (vec-push output (facade xs 1 []))
+              case or (= head "record") (= head "example")
+                declarations rows (skip rows j) output
+              case = head "defn"
+                let name = ident (word xs 1)
+                  let params = parameters xs 3 []
+                    let implementation = clauses rows j "" ""
+                      if < implementation.next 0
+                        string-append "ERROR: " implementation.code
+                        let fn-code = cat ["function ", name, "(", params, "){", implementation.code, "}"]
+                          declarations rows implementation.next (vec-push output fn-code)
+              else
+                string-append "ERROR: unsupported declaration: " head
+
+; This is the entire target runtime. No calls back into the bootstrap compiler.
+defn prelude [] -> String ! pure
+  body
+    let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
+      let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
+        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x];"
+          let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a);"
+            string-join [split, text, vec, loops] "\n"
+
+defn compile [source: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000912"
+  body
+    let rows = filter (map (string-split source "\n") tokenize) present
+      declarations rows 0 [(prelude)]
+
+example "call inside a call"
+  = (expression (scan (string-split "+ n (* 2 n)" "") 0 "" false []) 0) "(_n + (2n * _n))"
