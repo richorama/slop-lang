@@ -166,11 +166,12 @@ self-compilation, not a proof of correctness or feature parity.
 
 ## Scope and limits
 
+Run `slop test bootstrap` to check the stages as one package.
 This is **not** the full production compiler. Treat the seed as an experimental
 backend for already checked programs that follow the formatting in the two
 fixtures. The ordinary CLI remains the reference implementation.
 
-- One module, function and record exports, one-line `defn` headers, simple parameter
+- Explicit `use name [items]` imports from sibling modules, function and record exports, one-line `defn` headers, simple parameter
   types (including nested generic arguments), `id`, inline scalar contracts and `body`.
   Blank lines and `;` comments are ignored. `example` blocks are skipped;
   run them with `slop test` separately.

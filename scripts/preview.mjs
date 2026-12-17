@@ -22,7 +22,7 @@ async function buildSource() {
     'README.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASE.md', 'spec.md', 'learn.md', 'scripts/preview.mjs', 'scripts/site.mjs',
     'hosts/*.{html,mjs}', 'web/*.{md,html,css,js,png}', 'examples/README.md', 'test/playground.test.mjs',
     'src/*.ts', 'test/*.test.ts', 'design/*.md', 'design/decisions.test.ts', 'design/tsconfig.json',
-    'bootstrap/*.{md,slop,mjs}', 'bench/*.{md,mts,mjs}', 'changebench/**/*.{md,mts,mjs,change,expr,json}', 'examples/**/*.{slop,change,expr,json}'];
+    'bootstrap/*.{md,slop,mjs,json}', 'bench/*.{md,mts,mjs}', 'changebench/**/*.{md,mts,mjs,change,expr,json}', 'examples/**/*.{slop,change,expr,json}'];
   const files = await Array.fromAsync(fs.glob(allowed, { cwd: root }));
   for (const file of files) assert.ok((await fs.lstat(path.join(root, file))).isFile(), file);
   run(root, 'tar', '--format=gnu', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner',

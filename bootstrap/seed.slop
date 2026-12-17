@@ -44,15 +44,6 @@ defn emit [s: Scan, token: String] -> Scan ! pure
   body
     Scan :keep s.keep :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
 
-; Within a word, angle brackets delimit type arguments. Keep standalone
-; comparisons and the result arrow intact, and never split a quoted string.
-defn unquoted [s: Scan, piece: String] -> Scan ! pure
-  body
-    if or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
-      emit s piece
-      let words = vec-concat s.words (string-segments piece "<>")
-        Scan :keep s.keep :indent s.indent :words words :quoted "" :escaped false :done false
-
 defn step [s: Scan, piece: String] -> Scan ! pure
   body
     cond
@@ -76,8 +67,12 @@ defn step [s: Scan, piece: String] -> Scan ! pure
         Scan :keep s.keep :indent s.indent :words s.words :quoted piece :escaped false :done false
       case = piece ";"
         Scan :keep s.keep :indent s.indent :words s.words :quoted "" :escaped false :done true
+      ; Split type arguments, but not comparisons or the result arrow.
+      case or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
+        emit s piece
       else
-        unquoted s piece
+        let words = vec-concat s.words (string-segments piece "<>")
+          Scan :keep s.keep :indent s.indent :words words :quoted "" :escaped false :done false
 
 defn segments [text: String] -> Vec<String> ! pure
   body
@@ -427,6 +422,18 @@ defn skip [rows: Vec<Line>, i: Int] -> Int ! pure
         skip rows (+ i 1)
         i
 
+defn imports [xs: Vec<String>, i: Int] -> String ! pure
+  body
+    let name = word xs i
+      if or (= name "]") (= name "")
+        ""
+        cat ["'", name, "':", (ident name), ",", (imports xs (+ i 1))]
+
+defn dependency [xs: Vec<String>] -> String ! pure
+  body
+    let name = ident (word xs 1)
+      cat ["import {slop as $", name, "} from './", (word xs 1), ".mjs';const {", (imports xs 3), "}=$", name, ";"]
+
 defn declarations [rows: Vec<Line>, i: Int, exports: Vec<String>, output: Vec<String>] -> String ! pure
   body
     let row = line rows i
@@ -438,6 +445,8 @@ defn declarations [rows: Vec<Line>, i: Int, exports: Vec<String>, output: Vec<St
                 string-join output "\n"
               case = head "module"
                 declarations rows j exports output
+              case = head "use"
+                declarations rows j exports (vec-push output (dependency xs))
               case = head "export"
                 declarations rows j xs output
               case or (= head "record") (= head "example")

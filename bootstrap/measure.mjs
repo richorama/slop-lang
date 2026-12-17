@@ -85,7 +85,9 @@ const dir = await mkdtemp(join(tmpdir(), 'seed-measure-'));
 async function measure(name, source, count) {
   const file = join(dir, name + '.slop');
   await writeFile(file, source);
-  const result = await runExamples(file, undefined, true);
+  const manifest = { language: '0.5', modules: { seed: 'seed.slop', [name]: name + '.slop' } };
+  await writeFile(join(dir, 'slop.json'), JSON.stringify(manifest));
+  const result = await runExamples(dir, undefined, true);
   assert.ok(result.results.length >= count, JSON.stringify(result.diagnostics));
   for (const { label, outcome, failureCode, fuel } of result.results.slice(-count)) {
     const hot = fuel.hotspots[0];
@@ -96,6 +98,7 @@ async function measure(name, source, count) {
 try {
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
   await measure('seed', compiler + probes + locations, locations ? 5 : 3);
+  await writeFile(join(dir, 'seed.slop'), compiler);
   await measure('arena', arena + expressions, widths.length);
   await measure('layout', layout + rows, heights.length * 2);
 } finally {

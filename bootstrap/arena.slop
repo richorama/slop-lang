@@ -1,15 +1,6 @@
 module arena
-export Token Node Tree parse
-
-; One expression per arena. Input is a row from seed.locate, not source text.
-record Token
-  id "018f0000-0000-7000-8000-000000000930"
-  kind: String
-  raw: String
-  start-byte: Int
-  end-byte: Int
-  start-column: Int
-  end-column: Int
+use seed [Token]
+export Node Tree parse
 
 ; Children are earlier indices, in source order. A call includes its callee.
 record Node

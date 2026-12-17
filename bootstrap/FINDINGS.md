@@ -327,3 +327,19 @@ not fix the scanner's dense rows or the expression parser's sibling appends.
 inline expressions spanning physical rows. The reference tree still selects
 expression boundaries inside declarations and blocks in the corpus check.
 Replace that dependency with Slop declaration and clause parsing next.
+
+### Finding 12: make the compiler a package, measure the public call too
+
+A `use` clause is enough to share `seed.Token` instead of maintaining three
+copies. `slop test bootstrap` now checks the actual dependency graph and
+record identity. The seed emits sibling ESM imports for the explicit list;
+types are erased and only imported functions are used at runtime. This is
+not a manifest resolver: the host must still supply the named modules.
+
+The first implementation passed the internal `locate` example (977,483
+fuel) but **failed** the public call on the same source. Exporting the
+nested token vectors also costs fuel. Moving the short unquoted path into
+`step` left 961,351 ticks internally and passed the public call, without a
+profile change. These are self-input measurements, so source sizes also
+changed. Keep both checks. A boundary breakdown in the profiler would be
+more actionable than an internal total alone.

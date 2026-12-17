@@ -48,16 +48,18 @@ try {
   const scanner = await generated('scanner', await three.compile(inspect));
   await checkScanner({ tokenize: scanner.tokenize, locate: three.locate, checkedLocate: initial.locate });
 
-  cli('test', 'bootstrap/layout.slop');
-  const checkedLayout = await reference('bootstrap/layout.slop', 'layout');
+  cli('test', 'bootstrap');
+  const checked = join(dir, 'checked');
+  cli('build', 'bootstrap', '--out-dir', checked);
+  const checkedLayout = await load(join(checked, 'layout.mjs'));
+  await writeFile(join(dir, 'seed.mjs'), third);
   const layoutJs = three.compile(await readFile('bootstrap/layout.slop', 'utf8'));
-  const { layout } = await generated('layout-output', layoutJs);
+  const { layout } = await generated('layout', layoutJs);
   await checkLayout({ locate: three.locate, layout, checkedLayout: checkedLayout.layout });
 
-  cli('test', 'bootstrap/arena.slop');
-  const checkedArena = await reference('bootstrap/arena.slop', 'arena');
+  const checkedArena = await load(join(checked, 'arena.mjs'));
   const arenaJs = three.compile(await readFile('bootstrap/arena.slop', 'utf8'));
-  const arena = await generated('arena-output', arenaJs);
+  const arena = await generated('arena', arenaJs);
   await checkArena({ locate: three.locate, layout, parse: arena.parse, checkedParse: checkedArena.parse });
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');

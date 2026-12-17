@@ -1,15 +1,6 @@
 module layout
-export Token Line Layout layout
-
-; Input is the unmodified rows of seed.locate, including empty rows.
-record Token
-  id "018f0000-0000-7000-8000-000000000930"
-  kind: String
-  raw: String
-  start-byte: Int
-  end-byte: Int
-  start-column: Int
-  end-column: Int
+use seed [Token]
+export Line Layout layout
 
 ; Logical lines stay in source order. A root has parent -1; other parents
 ; are earlier indices in the output, not physical line numbers.
