@@ -1,0 +1,22 @@
+module compiler
+use seed [locate]
+use layout [layout]
+use forms [Program read-program]
+use backend [generate]
+export read-source compile
+
+defn read-source [text: String] -> Program ! pure
+  id "018f0000-0000-7000-8000-000000000960"
+  body
+    let out = layout (locate text)
+      if = out.error ""
+        read-program out.lines
+        Program :decls [] :error out.error :byte out.start-byte
+
+defn compile [text: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000961"
+  body
+    generate (read-source text)
+
+example "failed layout never emits code"
+  = (compile "  module bad") "ERROR: E_LAYOUT"

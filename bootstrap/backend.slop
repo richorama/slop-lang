@@ -1,0 +1,185 @@
+module backend
+use forms [Form Decl Program word form]
+use target [cat ident render runtime params]
+export generate
+
+defn pattern [xs: Vec<String>, i: Int, value: String] -> String ! pure
+  body
+    let t = word xs i
+      let parts = string-split t "."
+        cond
+          case or (= t "") (= t "_") (= t ")")
+            ""
+          case = t "("
+            pattern xs (+ i 1) value
+          case or (= t "true") (= t "false")
+            cat ["if(", value, "!==", t, ")break;"]
+          case = t "Err"
+            cat ["if(", value, ".tag!=='Err')break;", (pattern xs (+ i 1) (cat [value, ".error"]))]
+          case or (= t "Ok") (= t "Some") (= t "None")
+            guard xs i value t
+          case > (length parts) 1
+            guard xs i value (word parts 1)
+          else
+            cat ["const ", (ident t), "=", value, ";"]
+
+defn guard [xs: Vec<String>, i: Int, value: String, tag: String] -> String ! pure
+  body
+    cat ["if(", value, ".tag!=='", tag, "')break;", (pattern xs (+ i 1) (cat [value, ".value"]))]
+
+defn variant [h: Vec<String>] -> String ! pure
+  body
+    let name = word h 0
+      if = (length h) 1
+        cat ["['", name, "']:{tag:'", name, "'}"]
+        cat ["['", name, "']:value=>({tag:'", name, "',value})"]
+
+defn binding [h: Vec<String>, value: String, body-code: String] -> String ! pure
+  body
+    let name = word (string-split (word h 1) ":") 0
+      cat ["((", (ident name), ")=>", body-code, ")(", value, ")"]
+
+defn expr [f: Form, children: Vec<String>] -> String ! pure
+  body
+    let k = f.kind
+      let h = f.header
+        let a = word children 0
+          let b = word children 1
+            let value = render f.expr []
+              cond
+                case = k "Inline"
+                  value
+                case = k "CallExpr"
+                  render f.expr children
+                case = k "LetExpr"
+                  if = f.expr.root -1
+                    binding h a b
+                    binding h value a
+                case = k "IfExpr"
+                  cat ["(", value, "?", a, ":", b, ")"]
+                case = k "CondExpr"
+                  cat ["(", (cat children), ")"]
+                case = k "CondCase"
+                  cat [value, "?", a, ":"]
+                case = k "Else"
+                  a
+                case = k "MatchExpr"
+                  cat ["(($v)=>{", (cat children), "throw Error('match');})(", value, ")"]
+                case = k "MatchArm"
+                  cat ["do{", (pattern h 1 "$v"), "return ", a, ";}while(false);"]
+                case = k "FnExpr"
+                  cat ["((", (params h 2 []), ")=>", a, ")"]
+                case = k "FieldInit"
+                  cat ["['", (word (string-split (word h 0) ":") 1), "']:", value, a]
+                case = k "RecordInitExpr"
+                  cat ["({", (string-join children ","), "})"]
+                case = k "WithExpr"
+                  cat ["({...", value, ",", (string-join children ","), "})"]
+                else
+                  ""
+
+; Form IDs are local to a declaration. Gather direct children in source
+; order; for function clauses keep preconditions, decision and postconditions
+; separate so 'result' always denotes the final wrapped value.
+record Parts
+  pre: String
+  post: String
+  body-code: String
+  children: Vec<String>
+
+defn add [p: Parts, child: Form, js: String] -> Parts ! pure
+  body
+    let k = child.kind
+      let h = child.header
+        cond
+          case = k "RequiresClause"
+            let pre = cat [p.pre, "if(!(", js, "))throw Error('C_REQUIRES');"]
+              Parts :pre pre :post p.post :body-code p.body-code :children p.children
+          case = k "EnsuresClause"
+            let post = cat [p.post, "if(!(", js, "))throw Error('C_ENSURES');"]
+              Parts :pre p.pre :post post :body-code p.body-code :children p.children
+          case = k "RejectClause"
+            let decision = cat [p.body-code, js, "?_Err(", (ident (word h 1)), "):"]
+              Parts :pre p.pre :post p.post :body-code decision :children p.children
+          case = k "BodyClause"
+            Parts :pre p.pre :post p.post :body-code (cat [p.body-code, js]) :children p.children
+          case = k "IdClause"
+            p
+          else
+            Parts :pre p.pre :post p.post :body-code p.body-code :children (vec-push p.children js)
+
+defn gather [xs: Vec<Form>, ids: Vec<Int>, i: Int, p: Parts] -> Parts ! pure
+  body
+    match at ids i
+      case Some id
+        let child = form xs id
+          let js = emit xs child
+            gather xs ids (+ i 1) (add p child js)
+      case None
+        p
+
+defn emit [xs: Vec<Form>, f: Form] -> String ! pure
+  body
+    let k = f.kind
+      let h = f.header
+        let p = gather xs f.children 0 (Parts :pre "" :post "" :body-code "" :children [])
+          let a = word p.children 0
+            cond
+              case = k "ExampleDecl"
+                cat ["examples.push({label:", (word h 1), ",run:()=>", a, "});"]
+              case = k "EnumDecl"
+                cat ["const ", (ident (word h 1)), "={", (string-join p.children ","), "};"]
+              case = k "EnumCaseDecl"
+                variant h
+              case = k "DefnDecl"
+                cat ["function ", (ident (word h 1)), "(", (params h 3 []), "){", p.pre, "const _result=", p.body-code, ";", p.post, "return _result;}"]
+              case = k "BodyClause"
+                if = (word h 0) "accept"
+                  cat ["_Ok(", a, ")"]
+                  a
+              case or (= k "RequiresClause") (= k "EnsuresClause") (= k "RejectClause")
+                if = f.expr.root -1
+                  a
+                  render f.expr []
+              else
+                expr f p.children
+
+defn names [h: Vec<String>, i: Int, importing: Bool] -> String ! pure
+  body
+    let name = word h i
+      let local = ident name
+        cond
+          case or (= name "") (= name "]")
+            ""
+          case importing
+            cat ["'", name, "':", local, ",", (names h (+ i 1) true)]
+          else
+            cat ["if(typeof ", local, "!=='undefined')slop['", name, "']=", local, ";", (names h (+ i 1) false)]
+
+record Output
+  js: Vec<String>
+  exports: String
+
+defn declaration [s: Output, d: Decl] -> Output ! pure
+  body
+    let root = form d.forms (- (length d.forms) 1)
+      let h = root.header
+        let module-name = word h 1
+          cond
+            case = root.kind "UseDecl"
+              let js = cat ["import {slop as $", (ident module-name), "} from './", module-name, ".mjs';const {", (names h 3 true), "}=$", (ident module-name), ";"]
+                Output :js (vec-push s.js js) :exports s.exports
+            case = root.kind "ExportDecl"
+              Output :js s.js :exports (cat [s.exports, (names h 1 false)])
+            case or (= root.kind "ModuleDecl") (= root.kind "RecordDecl")
+              s
+            else
+              Output :js (vec-push s.js (emit d.forms root)) :exports s.exports
+
+defn generate [program: Program] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000956"
+  body
+    if != program.error ""
+      cat ["ERROR: ", program.error]
+      let out = fold declaration (Output :js [(runtime)] :exports "") program.decls
+        string-join (vec-push out.js out.exports) "\n"

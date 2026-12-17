@@ -361,3 +361,19 @@ the checked comparison calls `read-decl` on the same logical lines at each
 successive cursor. That repeats input validation. A checked handle for
 reusing validated immutable data across calls, or a bulk API with explicit
 budgets per item, would help tools on larger inputs.
+
+### Finding 14: prove which backend actually ran
+
+The new tree backend first rebuilt 7 compiler modules and compiled all 17
+sources in the corpus, with 30 runnable examples in each of three identical
+generations. That could still mask a fallback to `seed.compile`. A separate
+negative control now alters **only** `target.slop` and observes `double(7)`
+change from 14 to 9, including the contract. The new path needs `seed.locate`
+but not the seed's direct emitter. This is a source-level dependency; dead
+code elimination could remove the unused seed backend from deployments.
+
+A second trap: `= x` followed by an indented argument must extend the open
+application, not call the result of `= x`. The callee and application share
+a start byte only for an unparenthesized call. Retaining a `parenthesized`
+flag would make that distinction explicit. Header spelling and byte offsets
+are already sufficient for the corpus, but not an ideal semantic IR.

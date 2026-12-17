@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkLayout } from './layout.mjs';
 import { checkForms } from './forms.mjs';
+import { rebuild } from './rebuild.mjs';
 import { checkArena } from './arena.mjs';
 import { checkScanner } from './scanner.mjs';
 
@@ -116,6 +117,7 @@ defn message [] -> String ! pure
   assert.equal(await calc.double(7n), 14n);
   assert.equal(await experiment.double(7n), 9n);
   console.log('Negative control: changed code generator turns double(7) from 14 into 9');
+  await rebuild(dir, three, process.argv.includes("--emit"));
   if (process.argv.includes('--emit')) {
     await writeFile('dist/seed.mjs', third);
     await writeFile('dist/layout.mjs', layoutJs);

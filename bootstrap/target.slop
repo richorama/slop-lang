@@ -1,0 +1,150 @@
+module target
+use arena [Node Tree]
+use forms [word]
+export cat ident render apply runtime params
+
+defn cat [xs: Vec<String>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000950"
+  body
+    string-join xs ""
+
+defn qualify [base: String, part: String] -> String ! pure
+  body
+    if = base ""
+      string-append "_" (string-join (string-split part "-") "$")
+      cat [base, "['", part, "']"]
+
+defn ident [s: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000951"
+  body
+    fold qualify "" (string-split s ".")
+
+defn params [xs: Vec<String>, i: Int, names: Vec<String>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000952"
+  body
+    let t = word xs i
+      cond
+        case or (= t "") (= t "->")
+          string-join names ","
+        case = (length (string-split t ":")) 2
+          let local = ident (word (string-split t ":") 0)
+            params xs (+ i 1) (vec-push names local)
+        else
+          params xs (+ i 1) names
+
+defn symbol [op: String] -> String ! pure
+  body
+    cond
+      case = op "and"
+        "&&"
+      case = op "or"
+        "||"
+      case or (= op "+") (= op "-") (= op "*") (= op "<") (= op ">") (= op "<=") (= op ">=")
+        op
+      else
+        ""
+
+; Keep the arguments as expressions: && and || must stay lazy.
+defn apply [op: String, callee: String, args: Vec<String>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000953"
+  body
+    let sym = symbol op
+      let values = string-join args ","
+        cond
+          case = op "="
+            cat ["$eq(", values, ")"]
+          case = op "!="
+            cat ["(!$eq(", values, "))"]
+          case = op "not"
+            cat ["(!", values, ")"]
+          case and (= op "-") (= (length args) 1)
+            cat ["(-(", values, "))"]
+          case != sym ""
+            cat ["(", (string-join args (cat [" ", sym, " "])), ")"]
+          else
+            cat [callee, "(", values, ")"]
+
+defn node [xs: Vec<Node>, i: Int] -> Node ! pure
+  body
+    match at xs i
+      case Some x
+        x
+      case None
+        Node :kind "" :raw "" :start-byte 0 :end-byte 0 :children []
+
+defn args-code [xs: Vec<Node>, ids: Vec<Int>, i: Int, args: Vec<String>] -> Vec<String> ! pure
+  body
+    match at ids i
+      case Some id
+        args-code xs ids (+ i 1) (vec-push args (emit xs (node xs id)))
+      case None
+        args
+
+defn first [xs: Vec<Node>, ids: Vec<Int>] -> Node ! pure
+  body
+    match at ids 0
+      case Some id
+        node xs id
+      case None
+        node xs -1
+
+defn key [raw: String] -> String ! pure
+  body
+    cat ["['", (word (string-split raw ":") 1), "']"]
+
+defn emit [xs: Vec<Node>, n: Node] -> String ! pure
+  body
+    let k = n.kind
+      cond
+        case = k "RefExpr"
+          ident n.raw
+        case = k "IntLitExpr"
+          string-append n.raw "n"
+        case = k "UnitLitExpr"
+          "_unit"
+        case = k "VectorExpr"
+          cat ["[", (string-join (args-code xs n.children 0 []) ","), "]"]
+        case = k "CallExpr"
+          let callee = first xs n.children
+            apply callee.raw (emit xs callee) (args-code xs n.children 1 [])
+        case = k "RecordInitExpr"
+          cat ["({", (string-join (args-code xs n.children 0 []) ","), "})"]
+        case = k "FieldInit"
+          cat [(key n.raw), ":", (emit xs (first xs n.children))]
+        case = k "FieldExpr"
+          cat [(emit xs (first xs n.children)), (key n.raw)]
+        case = k "WithExpr"
+          cat ["({...", (string-join (args-code xs n.children 0 []) ","), "})"]
+        else
+          n.raw
+
+; A mixed call such as '= x' with an indented second argument has a
+; single callee. A parenthesized '(f x)' in that position is itself a callee.
+defn render [tree: Tree, extra: Vec<String>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000954"
+  body
+    let root = node tree.nodes tree.root
+      if = (length extra) 0
+        emit tree.nodes root
+        let callee = first tree.nodes root.children
+          if and (= root.kind "CallExpr") (= root.start-byte callee.start-byte)
+            let args = vec-concat (args-code tree.nodes root.children 1 []) extra
+              apply callee.raw (emit tree.nodes callee) args
+            apply root.raw (emit tree.nodes root) extra
+
+; Runtime for trusted programs only. Value shapes match the public facade;
+; these private operations do not perform boundary validation or count fuel.
+defn runtime [] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000955"
+  body
+    let equality = "const $eq=(a,b)=>a===b||(typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&$eq(a[k],b[k])));"
+      let tags = "const _None={tag:'None'},_Some=value=>({tag:'Some',value}),_Ok=value=>({tag:'Ok',value}),_Err=error=>({tag:'Err',error}),_unit={tag:'Unit'};"
+        let math = "const _div=(a,b)=>b===0n?_None:_Some(a/b),_rem=(a,b)=>b===0n?_None:_Some(a%b),_int$abs=n=>n<0n?-n:n,_int$min=(a,b)=>a<b?a:b,_int$max=(a,b)=>a>b?a:b;"
+          let sqrt = "const _int$sqrt=n=>{if(n<0n)return _None;let x=n;while(x>0n){const y=(x+n/x)/2n;if(y>=x)break;x=y;}return _Some(x);};"
+            let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>i<0n||i>=xs.length?_None:_Some(xs[i]),_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
+              let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce((s,x)=>f(s,x),a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
+                let choose = "const _filter$map=(xs,f)=>xs.flatMap(x=>{const r=f(x);return r.tag==='Some'?[r.value]:[];});"
+                  let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s),_string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"
+                    let text = "const _int$to$string=String,_string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
+                      let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
+                        string-join [equality, tags, math, sqrt, vec, loops, choose, split, text, parts, "export const slop=Object.create(null),examples=[];"] "\n"

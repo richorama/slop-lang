@@ -4,6 +4,9 @@
     "seed": "seed.slop",
     "layout": "layout.slop",
     "arena": "arena.slop",
-    "forms": "forms.slop"
+    "forms": "forms.slop",
+    "target": "target.slop",
+    "backend": "backend.slop",
+    "compiler": "compiler.slop"
   }
 }
