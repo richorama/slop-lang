@@ -47,6 +47,7 @@ try {
   const scanner = await generated('scanner', await three.compile(inspect));
   await checkScanner({ tokenize: scanner.tokenize, locate: three.locate, checkedLocate: initial.locate });
 
+  cli('test', 'bootstrap/arena.slop');
   const checkedArena = await reference('bootstrap/arena.slop', 'arena');
   const arenaJs = three.compile(await readFile('bootstrap/arena.slop', 'utf8'));
   const arena = await generated('arena-output', arenaJs);

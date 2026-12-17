@@ -36,7 +36,9 @@ record Frame
   parent: Int
   depth: Int
   ids: Vec<Int>
-  comma: Bool
+  kind: String
+  head: Token
+  pending: Token
 
 record Read
   nodes: Vec<Node>
@@ -45,17 +47,32 @@ record Read
   error: String
   bad: Token
 
+defn empty [] -> Token ! pure
+  body
+    Token :kind "end" :raw "" :start-byte 0 :end-byte 0 :start-column 0 :end-column 0
+
 defn token [xs: Vec<Token>, i: Int] -> Token ! pure
   body
     match at xs i
       case Some t
         t
       case None
-        Token :kind "end" :raw "" :start-byte 0 :end-byte 0 :start-column 0 :end-column 0
+        (empty)
 
 defn begin [first: Token, close: String, parent: Int, depth: Int] -> Frame ! pure
   body
-    Frame :first first :close close :parent parent :depth depth :ids [] :comma false
+    let f = Frame :first first :close close :parent parent :depth depth :ids [] :kind "CallExpr" :head first :pending (empty)
+      if = close "rbracket"
+        form f "VectorExpr" first
+        f
+
+defn form [f: Frame, kind: String, head: Token] -> Frame ! pure
+  body
+    Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids [] :kind kind :head head :pending (empty)
+
+defn progress [f: Frame, ids: Vec<Int>, pending: Token] -> Frame ! pure
+  body
+    Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids ids :kind f.kind :head f.head :pending pending
 
 defn resume [nodes: Vec<Node>, saved: Vec<Frame>, frame: Frame] -> Read ! pure
   body
@@ -67,9 +84,12 @@ defn fail [code: String, t: Token] -> Read ! pure
 
 defn append [nodes: Vec<Node>, saved: Vec<Frame>, f: Frame, node: Node] -> Read ! pure
   body
-    let ids = vec-push f.ids (length nodes)
-      let next = Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids ids :comma false
-        resume (vec-push nodes node) saved next
+    let id = length nodes
+      let more = vec-push nodes node
+        if = f.pending.kind "keyword"
+          let pair = Node :kind "FieldInit" :raw f.pending.raw :start-byte f.pending.start-byte :end-byte node.end-byte :children [id]
+            resume (vec-push more pair) saved (progress f (vec-push f.ids (+ id 1)) (empty))
+          resume more saved (progress f (vec-push f.ids id) (empty))
 
 defn atom-kind [t: Token] -> String ! pure
   body
@@ -91,7 +111,7 @@ defn atom-kind [t: Token] -> String ! pure
 
 defn special [name: String] -> Bool ! pure
   body
-    or (= name "let") (= name "if") (= name "match") (= name "cond") (= name "fn") (= name "field") (= name "with")
+    or (= name "match") (= name "cond") (= name "fn") (= name "field") (= name "with")
 
 defn problem [t: Token] -> Read ! pure
   body
@@ -106,28 +126,88 @@ defn open [s: Read, t: Token, close: String] -> Read ! pure
       let child = begin t close (length s.saved) (+ s.frame.depth 1)
         resume s.nodes (vec-push s.saved s.frame) child
 
-defn group [f: Frame, last: Token, kind: String] -> Node ! pure
+defn spelling [f: Frame] -> String ! pure
   body
-    Node :kind kind :raw "" :start-byte f.first.start-byte :end-byte last.end-byte :children f.ids
+    cond
+      case = f.kind "RecordInitExpr"
+        f.head.raw
+      case = f.kind "FieldExpr"
+        f.pending.raw
+      else
+        ""
+
+defn group [f: Frame, last: Token] -> Node ! pure
+  body
+    Node :kind f.kind :raw (spelling f) :start-byte f.first.start-byte :end-byte last.end-byte :children f.ids
+
+; A comma or a replacement key needs a value. A field selection needs only
+; its target and key. The empty sentinel means the group is complete.
+defn incomplete [f: Frame, last: Token] -> Token ! pure
+  body
+    cond
+      case = f.pending.kind "comma"
+        last
+      case = f.kind "FieldExpr"
+        if = f.pending.kind "keyword"
+          (empty)
+          f.head
+      case = f.pending.kind "keyword"
+        f.pending
+      case and (= f.kind "WithExpr") (< (length f.ids) 2)
+        f.head
+      case and (= f.kind "CallExpr") (= (length f.ids) 0)
+        Token :kind "empty" :raw "()" :start-byte f.first.start-byte :end-byte last.end-byte :start-column f.first.start-column :end-column last.end-column
+      else
+        (empty)
 
 defn close-group [s: Read, t: Token, f: Frame] -> Read ! pure
   body
     match at s.saved f.parent
       case Some parent
-        cond
-          case f.comma
-            problem t
-          case = f.close "rbracket"
-            append s.nodes s.saved parent (group f t "VectorExpr")
-          case = (length f.ids) 0
-            let pair = Token :kind "empty" :raw "()" :start-byte f.first.start-byte :end-byte t.end-byte :start-column f.first.start-column :end-column t.end-column
-              problem pair
-          else
-            append s.nodes s.saved parent (group f t "CallExpr")
+        let bad = incomplete f t
+          if != bad.kind "end"
+            problem bad
+            append s.nodes s.saved parent (group f t)
       case None
         problem t
 
-defn step [s: Read, t: Token] -> Read ! pure
+defn value [s: Read, t: Token] -> Read ! pure
+  body
+    cond
+      case = t.kind "lparen"
+        open s t "rparen"
+      case = t.kind "lbracket"
+        open s t "rbracket"
+      else
+        let kind = atom-kind t
+          if = kind ""
+            problem t
+            let node = Node :kind kind :raw t.raw :start-byte t.start-byte :end-byte t.end-byte :children []
+              append s.nodes s.saved s.frame node
+
+; One token of lookahead distinguishes a constructor from a normal callee
+; before committing a RefExpr to the append-only node table.
+defn head-name [s: Read, t: Token, next: Token] -> Read ! pure
+  body
+    cond
+      case = t.raw "field"
+        resume s.nodes s.saved (form s.frame "FieldExpr" t)
+      case = t.raw "with"
+        resume s.nodes s.saved (form s.frame "WithExpr" t)
+      case or (= t.raw "let") (= t.raw "if") (special t.raw)
+        problem t
+      case = next.kind "keyword"
+        resume s.nodes s.saved (form s.frame "RecordInitExpr" t)
+      else
+        value s t
+
+defn separator [s: Read, t: Token, kind: String] -> Read ! pure
+  body
+    if = t.kind kind
+      resume s.nodes s.saved (progress s.frame s.frame.ids t)
+      problem t
+
+defn step [s: Read, t: Token, next: Token] -> Read ! pure
   body
     let f = s.frame
       cond
@@ -135,20 +215,32 @@ defn step [s: Read, t: Token] -> Read ! pure
           s
         case = t.kind f.close
           close-group s t f
-        case and (= f.close "rbracket") (> (length f.ids) 0) (not f.comma)
-          if = t.kind "comma"
-            resume s.nodes s.saved (Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids f.ids :comma true)
-            problem t
-        case = t.kind "lparen"
-          open s t "rparen"
-        case = t.kind "lbracket"
-          open s t "rbracket"
+        case = f.kind "CallExpr"
+          if and (= (length f.ids) 0) (= t.kind "name")
+            head-name s t next
+            value s t
+        case = f.kind "VectorExpr"
+          if or (= (length f.ids) 0) (= f.pending.kind "comma")
+            value s t
+            separator s t "comma"
+        case and (!= f.kind "RecordInitExpr") (= (length f.ids) 0)
+          value s t
+        case != f.pending.kind "keyword"
+          separator s t "keyword"
+        case = f.kind "FieldExpr"
+          problem t
         else
-          let kind = atom-kind t
-            if = kind ""
-              problem t
-              let node = Node :kind kind :raw t.raw :start-byte t.start-byte :end-byte t.end-byte :children []
-                append s.nodes s.saved f node
+          value s t
+
+record Window
+  state: Read
+  current: Token
+
+defn advance [w: Window, next: Token] -> Window ! pure
+  body
+    if = w.current.kind "end"
+      Window :state w.state :current next
+      Window :state (step w.state w.current next) :current next
 
 defn reject [code: String, t: Token] -> Tree ! pure
   body
@@ -163,14 +255,35 @@ defn parse [xs: Vec<Token>] -> Tree ! pure
   id "018f0000-0000-7000-8000-000000000934"
   body
     let first = token xs 0
-      let last = token xs (- (length xs) 1)
-        let s = fold step (resume [] [] (begin first "" -1 0)) xs
-          cond
-            case != s.error ""
-              reject s.error s.bad
-            case or (> s.frame.depth 0) (= (length xs) 0)
-              reject "E_SYNTAX" s.frame.first
-            case = (length s.frame.ids) 1
-              tree s.nodes first last
-            else
-              tree (vec-push s.nodes (group s.frame last "CallExpr")) first last
+      let initial = resume [] [] (begin first "" -1 0)
+        let w = fold advance (Window :state initial :current (empty)) xs
+          let s = step w.state w.current (empty)
+            finish s first w.current
+
+defn finish [s: Read, first: Token, last: Token] -> Tree ! pure
+  body
+    cond
+      case != s.error ""
+        reject s.error s.bad
+      case > s.frame.depth 0
+        reject "E_SYNTAX" s.frame.first
+      case and (= s.frame.kind "CallExpr") (= (length s.frame.ids) 1)
+        tree s.nodes first last
+      else
+        let bad = incomplete s.frame last
+          if != bad.kind "end"
+            reject "E_SYNTAX" bad
+            tree (vec-push s.nodes (group s.frame last)) first last
+
+example "a call includes its callee and covers the delimiters"
+  let open-token = Token :kind "lparen" :raw "(" :start-byte 0 :end-byte 1 :start-column 1 :end-column 2
+    let name = Token :kind "name" :raw "f" :start-byte 1 :end-byte 2 :start-column 2 :end-column 3
+      let close-token = Token :kind "rparen" :raw ")" :start-byte 2 :end-byte 3 :start-column 3 :end-column 4
+        let ref = Node :kind "RefExpr" :raw "f" :start-byte 1 :end-byte 2 :children []
+          let call = Node :kind "CallExpr" :raw "" :start-byte 0 :end-byte 3 :children [0]
+            = (parse [open-token, name, close-token]) (Tree :nodes [ref, call] :root 1 :error "" :start-byte 0 :end-byte 3)
+
+example "a missing field value points to the key and discards partial nodes"
+  let name = Token :kind "name" :raw "P" :start-byte 0 :end-byte 1 :start-column 1 :end-column 2
+    let key = Token :kind "keyword" :raw ":x" :start-byte 2 :end-byte 4 :start-column 3 :end-column 5
+      = (parse [name, key]) (Tree :nodes [] :root -1 :error "E_SYNTAX" :start-byte 2 :end-byte 4)

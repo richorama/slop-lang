@@ -234,3 +234,21 @@ copying. At 512 siblings the `vec-push` site for child IDs alone accounts
 for 131,840 ticks; the node vector also grows by repeated append. `vec-scan`
 works well for one output per input, but here some tokens emit no nodes.
 The next question is how to build variable-length immutable outputs cheaply.
+
+### Finding 9: one token of lookahead avoids rewriting the arena
+
+After `1005820`, adding record syntax raised a question: is `P` in `P :x 1`
+a callee? Emitting a `RefExpr` as soon as we see the name would leave an
+unreachable node or require a table edit when the `:x` arrives. Instead the
+fold holds one token until it sees its neighbour. A pending field key stays
+in the parent frame while a nested value is parsed. Once the value closes,
+we can append the value, then its `FieldInit`, in final order.
+
+The comparison now requires all single-line expression shapes rather than
+falling back to subexpressions for records. This reduced the number of
+separate inputs while increasing coverage to 3,220 nodes across 542 trees
+(including the parser's own examples). The 512-name probe rose from 364,672
+to 394,075 ticks. The hotspot is still appending to the output, not deciding
+what the leading name means. TypeScript still supplies expression boundaries
+for the corpus comparison; parsing complete modules independently will need
+a layout pass.

@@ -18,7 +18,8 @@ npm run bootstrap
 ```
 
 The command writes the third-generation compiler to `dist/seed.mjs` and
-the parser it built to `dist/arena.mjs` only after the checks pass. To try it on our arithmetic fixture:
+the parser it built to `dist/arena.mjs` only after the checks pass. To try
+the compiler on our arithmetic fixture:
 
 ```sh
 node --input-type=module <<'JS'
@@ -87,8 +88,14 @@ Atoms retain raw spelling, not decoded values. All byte ranges are half-open
 and relative to the original source. On failure `error` is a code, `root`
 is `-1n`, `nodes` is empty and the tree range points to the problem.
 
-This stage handles literals, references, calls and vectors. It does not
-parse declarations or layout, and the seed still emits JavaScript directly.
+In addition to literals, references, calls and vectors, the parser handles
+inline record construction, `field` and `with`. Constructors store the type
+name in `raw`. Each `FieldInit` stores its `:key` and points to the value.
+A `FieldExpr` stores its `:key` and points to the target; `WithExpr` lists
+the target before its replacements.
+
+This stage does not parse declarations or layout. The seed still emits
+JavaScript directly, without passing through this tree.
 [arena.mjs](arena.mjs) compares both Slop builds with the reference parser's
 inline trees on real files and targeted inputs. It also checks selected
 error codes and ranges, not complete diagnostic or recovery parity.
