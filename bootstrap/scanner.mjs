@@ -19,7 +19,8 @@ export async function checkScanner({ tokenize, locate }) {
       const actual = tokenize(row);
       const label = `${file}:${i + 1}`;
       assert.deepEqual(actual._words, byLine[i].map(t => t.raw), `${label}: raw tokens`);
-      assert.deepEqual(spans[i], byLine[i].map(({ raw, span }) => ({
+      assert.deepEqual(spans[i], byLine[i].map(({ kind, raw, span }) => ({
+        _kind: kind,
         _raw: raw,
         _start$byte: BigInt(span.startByte), _end$byte: BigInt(span.endByte),
         _start$column: BigInt(span.startColumn), _end$column: BigInt(span.endColumn),
@@ -36,11 +37,13 @@ export async function checkScanner({ tokenize, locate }) {
     files++;
   }
   assert.ok(files > 2, 'missing Slop fixtures');
-  console.log(`Scanner: ${tokens} raw tokens, spans and indentation agree across ${lines} lines in ${files} files`);
+  console.log(`Scanner: ${tokens} token spellings, kinds, spans and indentation agree across ${lines} lines in ${files} files`);
   compare('scanner-cases', [
     '  ; entirely ignored 🌍', '',
     '  defn f [xs: Vec<Result<Int, Option<Bool>>>] -> Int ! pure',
     '    and (<= -2 n) (>= n 1) (!= n 0) ; <ignored>',
+    '  _ x0 x1: :field2 a3.b4 true false unit 0 -0 -12 345',
+    '  + - * < > = != <= >= -> ( ) [ ] , !',
     '  "é é 界 🌍"    next ; café',
     String.raw`    [";🌍<>", "a\"b", "\\", "\u003e"] ; trailing comment`,
   ].join('\r\n'));

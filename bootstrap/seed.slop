@@ -45,15 +45,11 @@ defn emit [s: Scan, token: String] -> Scan ! pure
 
 ; Within a word, angle brackets delimit type arguments. Keep standalone
 ; comparisons and the result arrow intact, and never split a quoted string.
-defn push-word [words: Vec<String>, token: String] -> Vec<String> ! pure
-  body
-    vec-push words token
-
 defn unquoted [s: Scan, piece: String] -> Scan ! pure
   body
-    if or (= piece "->") (= piece "<=") (= piece ">=")
+    if or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
       emit s piece
-      let words = fold push-word s.words (string-segments piece "<>")
+      let words = vec-concat s.words (string-segments piece "<>")
         Scan :indent s.indent :words words :quoted "" :escaped false :done false
 
 defn step [s: Scan, piece: String] -> Scan ! pure
@@ -95,11 +91,69 @@ defn tokenize [text: String] -> Line ! pure
 ; counted by step. Comments contribute to the next line's byte offset only.
 defn spaced [s: Scan, piece: String] -> Scan ! pure
   body
-    if and (= piece " ") (not s.done) (= s.quoted "") (> (length s.words) 0)
-      emit s piece
+    if and (= piece " ") (not s.done) (= s.quoted "")
+      if = (length s.words) 0
+        Scan :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
+        emit s piece
       step s piece
 
+; Single-character punctuation dominates the scanner's short tokens.
+defn single [ch: String] -> String ! pure
+  body
+    cond
+      case = ch "("
+        "lparen"
+      case = ch ")"
+        "rparen"
+      case = ch ","
+        "comma"
+      case = ch "["
+        "lbracket"
+      case = ch "]"
+        "rbracket"
+      case = ch "!"
+        "bang"
+      case or (= ch "=") (= ch "<") (= ch ">") (= ch "+") (= ch "-") (= ch "*")
+        "operator"
+      case digit ch
+        "int"
+      else
+        "name"
+
+defn classify [raw: String] -> String ! pure
+  body
+    cond
+      case = (string-length raw) 1
+        single raw
+      case = raw "->"
+        "arrow"
+      case or (= raw "<=") (= raw ">=") (= raw "!=")
+        "operator"
+      case or (= raw "true") (= raw "false")
+        "bool"
+      case = raw "unit"
+        "unit"
+      else
+        let parts = string-segments raw ".:\"0123456789"
+          let first = word parts 0
+            cond
+              case = first "\""
+                "string"
+              case = first ":"
+                "keyword"
+              case = (length parts) 1
+                "name"
+              case or (= first "-") (digit first)
+                "int"
+              case > (length (string-split raw ":")) 1
+                "annotation"
+              case > (length (string-split raw ".")) 1
+                "qualified_name"
+              else
+                "name"
+
 record Token
+  kind: String
   raw: String
   start-byte: Int
   end-byte: Int
@@ -117,7 +171,7 @@ defn advance [c: Cursor, raw: String] -> Cursor ! pure
       let k = + c.column (string-length raw)
         if = raw " "
           Cursor :byte b :column k :tokens c.tokens
-          let t = Token :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
+          let t = Token :kind (classify raw) :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
             Cursor :byte b :column k :tokens (vec-push c.tokens t)
 
 ; Line numbers are implicit in row order, including blank lines.
@@ -377,7 +431,7 @@ defn prelude [] -> String ! pure
   body
     let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
-        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x];"
+        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
             let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
               let bytes = "const _string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"
@@ -394,5 +448,5 @@ example "call inside a call"
     = (expression row.words 0) "(_n + (2n * _n))"
 
 example "columns count scalars, byte offsets include comments and CRLF"
-  let token = Token :raw "\"🌍\"" :start-byte 9 :end-byte 15 :start-column 3 :end-column 6
+  let token = Token :kind "string" :raw "\"🌍\"" :start-byte 9 :end-byte 15 :start-column 3 :end-column 6
     = (locate ";🌍\r\n  \"🌍\"") [[], [token]]

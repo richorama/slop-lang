@@ -152,3 +152,24 @@ balances and time series. It **doesn't** fix arbitrary `vec-push` loops or
 repeated string concatenation. The next question is whether token kinds and
 useful diagnostics can be generated within the same budget, without running
 two full scanning passes per compilation.
+
+### Finding 6: classify by spelling without splitting every name into scalars
+
+A straightforward `cond` comparing each token to every punctuation mark,
+then splitting into characters to inspect the first one, matched the reference
+lexer but exhausted the default budget even on the 14,200-byte input from
+`d4f527d`. Standalone success alone would have hidden this regression.
+
+**Decision:** separate single characters from longer words. Use
+`string-segments` to find significant punctuation and digits without splitting
+ordinary names into characters. Append the angle-bracket pieces in one
+`vec-concat` rather than folding `vec-push`. Handle indentation directly in
+the space-preserving scanner. No new language feature or budget increase.
+
+Classification and locations together used 826,248 on the pinned input,
+versus 720,253 for locations alone before these changes. The 15,718-byte
+seed used 911,746 for the combined pass and 858,734 to compile. On 4,167
+corpus tokens the checked fields now include `kind`, not just raw spellings
+and offsets. Targeted cases cover all 17 kinds, including number-like names,
+`unit`, the wildcard, and every operator. This does not verify decoded string
+or integer values, or make the emitter a validating parser.
