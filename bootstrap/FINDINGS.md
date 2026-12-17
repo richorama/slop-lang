@@ -43,3 +43,36 @@ node bootstrap/measure.mjs  # current self-build
 For the original numbers, run the measurement script with the seed source
 from `d45b416` as both compiler and input. Historical revisions require Git;
 the current self-build probe also works in the extracted source archive.
+
+### Finding 2: changing recursion to a fold was not enough
+
+Same 11,376-byte input in each row. The first attempt replaced the recursive
+scanner with `fold` and a `Scan` accumulator over `string-split text ""`.
+It fixed depth but processed every scalar through a user callback and built
+records repeatedly. This was a **regression** on the compiler workload.
+
+| Scanner | Compile input | Tokenize input | 300-character literal |
+| --- | ---: | ---: | ---: |
+| Original recursive scanner | 965,477 | 650,597 | `R_DEPTH` after 42,931 |
+| Experimental scalar fold | `R_FUEL` after 999,697 | 702,055 | 60,892 |
+| Segment fold, before angle handling | 612,046 | 296,833 | 1,351 |
+
+**Decision:** add `string-segments text delimiters`. It preserves each
+delimiter scalar and returns maximal nonempty text runs between them. The
+runtime knows nothing of quotes, comments, types or syntax. Those decisions
+stay in Slop. On the fixed input this cut tokenization work by **54%** and
+full compile work by **37%**. Compiling the updated 11,601-byte seed itself
+used 612,102 ticks. No limits changed. `bootstrap/verify.mjs` now checks the
+long literal through both the bounded and standalone compilers.
+
+**Limit:** a literal with many delimiters still requires repeated prefix
+copies, and `vec-push` still copies the accumulated tokens. Don't generalize
+these measurements to every input or claim a corresponding wall-time speedup.
+
+### Finding 3: self-compilation missed a token boundary
+
+The first comparison of raw tokens against `src/lexer.ts` reported 29 lines
+with disagreements in 699 physical lines (3,522 reference tokens) across the
+seed, probe and bundled `.slop` examples. For instance `Vec<Int>` was one
+word rather than four. Erasing type annotations hid this discrepancy from
+all three generations. Compare intermediate representations, not just outputs.

@@ -5,6 +5,9 @@
 - `npm run bootstrap` verifies a self-compiling Slop subset and writes the
   standalone compiler to `dist/seed.mjs`. See `bootstrap/README.md` in the
   source archive. The regular CLI still uses the TypeScript compiler.
+- The seed scanner now folds over runs instead of recursing per character.
+  New reserved primitive `string-segments text delimiters` keeps the separators.
+  See `bootstrap/FINDINGS.md` for the measurements and tradeoffs.
 - New reserved primitive `string-split text separator` returns `Vec<String>`.
   Use an empty separator for Unicode scalars. Rename conflicting bindings.
 

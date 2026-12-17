@@ -40,6 +40,20 @@ try {
   console.log(`Fixed point: three identical generations, ${Buffer.byteLength(third)} bytes, SHA-256 ${createHash('sha256').update(third).digest('hex')}`);
 
   const arithmetic = await readFile('examples/arithmetic.slop', 'utf8');
+  // Exercise the original depth failure through the bounded compiler, not
+  // just the standalone generations (which have no Slop resource counters).
+  const literal = 'a'.repeat(300);
+  const long = `module long
+export message
+
+defn message [] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000924"
+  body
+    "${literal}"
+`;
+  const longJs = await initial.compile(long);
+  assert.equal(await three.compile(long), longJs);
+  assert.equal((await generated('long', longJs)).message(), literal);
   const calc = await generated('calc', await three.compile(arithmetic));
   assert.equal(await calc.double(9007199254740993n), 18014398509481986n);
   assert.throws(() => calc.double(0n), /C_REQUIRES/);

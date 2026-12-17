@@ -32,45 +32,45 @@ defn cat [pieces: Vec<String>] -> String ! pure
 
 ; Preserve quoted spelling, including escapes. Only unquoted semicolons
 ; start comments. The compiler consumes source text, not a host token stream.
-defn flush [words: Vec<String>, token: String] -> Vec<String> ! pure
-  body
-    if = token ""
-      words
-      vec-push words token
+record Scan
+  indent: Int
+  words: Vec<String>
+  quoted: String
+  escaped: Bool
+  done: Bool
 
-defn scan [chars: Vec<String>, i: Int, token: String, quoted: Bool, words: Vec<String>] -> Vec<String> ! pure
+defn emit [s: Scan, token: String] -> Scan ! pure
   body
-    let ch = word chars i
-      let j = + i 1
-        cond
-          case = ch ""
-            flush words token
-          case and quoted (= ch "\\")
-            scan chars (+ j 1) (cat [token, ch, (word chars j)]) true words
-          case = ch "\""
-            scan chars j (string-append token ch) (not quoted) words
-          case quoted
-            scan chars j (string-append token ch) true words
-          case = ch ";"
-            flush words token
-          case or (= ch " ") (= ch "\r")
-            scan chars j "" false (flush words token)
-          case or (= ch "(") (= ch ")") (= ch "[") (= ch "]") (= ch ",")
-            scan chars j "" false (vec-push (flush words token) ch)
-          else
-            scan chars j (string-append token ch) false words
+    Scan :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
 
-defn spaces [chars: Vec<String>, i: Int] -> Int ! pure
+defn step [s: Scan, piece: String] -> Scan ! pure
   body
-    if = (word chars i) " "
-      spaces chars (+ i 1)
-      i
+    cond
+      case s.done
+        s
+      case != s.quoted ""
+        let text = string-append s.quoted piece
+          if and (not s.escaped) (= piece "\"")
+            emit s text
+            let esc = and (not s.escaped) (= piece "\\")
+              Scan :indent s.indent :words s.words :quoted text :escaped esc :done false
+      case = piece "\""
+        Scan :indent s.indent :words s.words :quoted piece :escaped false :done false
+      case = piece ";"
+        Scan :indent s.indent :words s.words :quoted "" :escaped false :done true
+      case and (= piece " ") (= (length s.words) 0)
+        Scan :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
+      case or (= piece " ") (= piece "\r")
+        s
+      else
+        emit s piece
 
 defn tokenize [text: String] -> Line ! pure
   body
-    let chars = string-split text ""
-      let n = spaces chars 0
-        Line :indent n :words (scan chars n "" false [])
+    let pieces = string-segments text " \r()[],;\"\\"
+      let start = Scan :indent 0 :words [] :quoted "" :escaped false :done false
+        let end = fold step start pieces
+          Line :indent end.indent :words end.words
 
 defn present [row: Line] -> Bool ! pure
   body
@@ -309,7 +309,8 @@ defn prelude [] -> String ! pure
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
         let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_vec$push=(xs,x)=>[...xs,x];"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a);"
-            string-join [split, text, vec, loops] "\n"
+            let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
+              string-join [split, text, vec, loops, parts] "\n"
 
 defn compile [source: String] -> String ! pure
   id "018f0000-0000-7000-8000-000000000912"
@@ -318,4 +319,5 @@ defn compile [source: String] -> String ! pure
       declarations rows 0 [(prelude)]
 
 example "call inside a call"
-  = (expression (scan (string-split "+ n (* 2 n)" "") 0 "" false []) 0) "(_n + (2n * _n))"
+  let row = tokenize "+ n (* 2 n)"
+    = (expression row.words 0) "(_n + (2n * _n))"

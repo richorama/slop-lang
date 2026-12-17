@@ -580,3 +580,31 @@ defn sizes [s: String] -> Vec<Int> ! pure
   await assert.rejects(split("12345", ""), { code: "R_SIZE" });
   await assert.rejects(split("....", "."), { code: "R_SIZE" });
 });
+
+test("string-segments retains delimiters, counts scalars and bounds the output", async t => {
+  const mod = await compileAndLoad(`module runs
+export parts sizes
+
+defn parts [s: String, cuts: String] -> Vec<String> ! pure
+  id "018f0000-0000-7000-8000-000000000921"
+  ensures = (string-join result "") s
+  body
+    string-segments s cuts
+
+defn sizes [s: String] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000922"
+  body
+    map (string-segments s "🍏")
+      fn [token: String] -> Int ! pure
+        string-length token
+`, { ...DEFAULT_PROFILE, maxVectorLength: 5 });
+  t.after(mod.cleanup);
+  const { parts, sizes } = mod.slop;
+  assert.deepEqual(await parts("", "."), []);
+  assert.deepEqual(await parts("ab🍇cd", ""), ["ab🍇cd"]);
+  assert.deepEqual(await parts(",x.,", ".,,"), [",", "x", ".", ","]);
+  assert.deepEqual(await parts("a🍇🍏🍏bc", "🍏"), ["a🍇", "🍏", "🍏", "bc"]);
+  assert.deepEqual(await sizes("a🍇🍏🍏bc"), [2n, 1n, 1n, 2n]);
+  assert.deepEqual(await parts("a*b*c", "*"), ["a", "*", "b", "*", "c"]);
+  await assert.rejects(parts("a*b*c*", "*"), { code: "R_SIZE" });
+});

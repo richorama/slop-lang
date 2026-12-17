@@ -916,6 +916,33 @@ export function strAppend(budget, a, b, declarationId, location) {
   return makeStr(a.value + b.value, total, budget);
 }
 
+// Lossless partition: each delimiter scalar and each intervening nonempty run.
+export function strSegments(budget, text, delimiters, declarationId, location) {
+  chargeFuel(budget, 1 + text.scalars + delimiters.scalars, declarationId, location);
+  const cuts = new Set(delimiters.value);
+  const parts = [];
+  function emit(piece, scalars) {
+    if (parts.length >= budget.maxVectorLength) {
+      throw new SlopFailure("ResourceFailure", "R_SIZE", declarationId, location, "vector length limit exceeded");
+    }
+    chargeFuel(budget, 1, declarationId, location);
+    parts.push(makeStr(piece, scalars, budget));
+  }
+  let start = 0, offset = 0, run = 0;
+  for (const ch of text.value) {
+    if (cuts.has(ch)) {
+      if (run) emit(text.value.slice(start, offset), run);
+      emit(ch, 1);
+      start = offset + ch.length;
+      run = 0;
+    } else run++;
+    offset += ch.length;
+  }
+  if (run) emit(text.value.slice(start), run);
+  budget.trace?.vector(parts.length);
+  return parts;
+}
+
 export function strSplit(budget, text, separator, declarationId, location) {
   chargeFuel(budget, 1 + text.scalars + separator.scalars, declarationId, location);
   if (!separator.scalars) {

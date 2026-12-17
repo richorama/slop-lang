@@ -75,9 +75,10 @@ fixtures. The ordinary CLI remains the reference implementation.
   records and dotted access. One-line `let` initializers, `if`, `cond` and the
   specific `match at ...` pattern `Some name` then `None`. No general pattern
   compiler. The parser consumes blocks by expected child count, not layout
-  validation. Keep lines short: the initial scanner recurses per character.
+  validation. Scanning folds over delimiter-preserving segments; dense token
+  lists and deeply nested expressions still have finite budgets.
 - `Int` as JS bigint, `Bool`, JSON strings, scalar equality, arithmetic
-  (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-join`,
+  (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-segments`, `string-join`,
   `string-append`, `string-length`, `length`, `at` in the pattern above,
   `vec-push`, `map`, `filter` and `fold` with named functions.
 - No static checking in the seed itself. It erases types, uses synchronous
