@@ -32,15 +32,23 @@ defn cat [pieces: Vec<String>] -> String ! pure
 
 ; Preserve quoted spelling, including escapes. Only unquoted semicolons
 ; start comments. The compiler consumes source text, not a host token stream.
+; All states share pieces. next indexes the current piece on entry;
+; open is the opening quote index or -1. A final CR is not literal text.
 record Scan
-  words: Vec<String>
-  quoted: String
+  pieces: Vec<String>
+  next: Int
+  open: Int
   escaped: Bool
   done: Bool
+  words: Vec<String>
 
-defn emit [words: Vec<String>] -> Scan ! pure
+record Row
+  words: Vec<String>
+  quoted: String
+
+defn emit [s: Scan, words: Vec<String>] -> Scan ! pure
   body
-    Scan :words words :quoted "" :escaped false :done false
+    Scan :pieces s.pieces :next (+ s.next 1) :open -1 :escaped false :done false :words words
 
 defn step [s: Scan, piece: String] -> Scan ! pure
   body
@@ -48,45 +56,57 @@ defn step [s: Scan, piece: String] -> Scan ! pure
       case s.done
         s
       case = piece "\r"
-        if = s.quoted ""
-          emit []
+        if < s.open 0
+          emit s []
           s
-      case != s.quoted ""
-        let text = string-append s.quoted piece
+      case >= s.open 0
+        let next = + s.next 1
           if and (not s.escaped) (= piece "\"")
-            emit [text]
+            emit s [(cat (vec-slice s.pieces s.open next))]
             let esc = and (not s.escaped) (= piece "\\")
-              Scan :words [] :quoted text :escaped esc :done false
+              Scan :pieces s.pieces :next next :open s.open :escaped esc :done false :words []
       case = piece "\""
-        Scan :words [] :quoted piece :escaped false :done false
+        Scan :pieces s.pieces :next (+ s.next 1) :open s.next :escaped false :done false :words []
       case = piece ";"
-        Scan :words [] :quoted "" :escaped false :done true
-      ; Split type arguments, but not comparisons or the result arrow.
-      case or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
-        emit [piece]
+        Scan :pieces [] :next 0 :open -1 :escaped false :done true :words []
       else
-        emit (string-segments piece "<>")
+        emit s (plain piece)
 
-defn segments [text: String] -> Vec<String> ! pure
+; Split type arguments, but not comparisons or the result arrow.
+defn angles [piece: String] -> Vec<String> ! pure
   body
-    string-segments text " \t\r()[],;\"\\"
+    if or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
+      [piece]
+      string-segments piece "<>"
+
+defn plain [text: String] -> Vec<String> ! pure
+  body
+    let parts = string-segments text " \t()[],"
+      if = (length (string-segments text "<>")) 1
+        parts
+        vec-flatten (map parts angles)
 
 defn chunk [s: Scan] -> Vec<String> ! pure
   body
     s.words
 
-; Each step emits just its own words. A lone delimiter also has one
-; segment, so only skip assembly for longer delimiter-free rows.
-defn scan [text: String] -> Scan ! pure
+; Split punctuation only outside literals. A lone delimiter is also one
+; segment, so the plain fast path needs at least two characters.
+defn scan [text: String] -> Row ! pure
   body
-    if and (> (string-length text) 1) (= (length (string-segments text "\";<>\r")) 1)
-      emit (segments text)
-      let states = vec-scan step (emit []) (segments text)
-        match at states (- (length states) 1)
-          case Some last
-            Scan :words (vec-flatten (map states chunk)) :quoted last.quoted :escaped false :done last.done
-          case None
-            emit []
+    let pieces = string-segments text "\";\\\r"
+      if and (> (string-length text) 1) (= (length pieces) 1)
+        Row :words (plain text) :quoted ""
+        let begin = Scan :pieces pieces :next 0 :open -1 :escaped false :done false :words []
+          let states = vec-scan step begin pieces
+            match at states (- (length states) 1)
+              case Some last
+                let words = vec-flatten (map states chunk)
+                  if < last.open 0
+                    Row :words words :quoted ""
+                    Row :words words :quoted (cat (vec-slice pieces last.open last.next))
+              case None
+                Row :words [] :quoted ""
 
 defn nonspace [raw: String] -> Bool ! pure
   body

@@ -114,7 +114,7 @@ try {
       assert.equal(input + execution + output, fuel.used);
     }
     assert.ok(calls.ok, JSON.stringify(calls.scaling ?? calls.results));
-    return calls.scaling;
+    return calls;
   }
   const workload = [{ label: 'public input', args: [input] }];
   await profile('compile', workload);
@@ -133,9 +133,20 @@ try {
       const samples = [16, 32, 64, 128, 256].map(n => ({
         label: `${n} repeats of ${piece.trim()}`, args: [piece.repeat(n)],
       }));
-      const { points } = await profile('locate', samples, 'source');
-      for (const point of points) {
+      const { scaling } = await profile('locate', samples, 'source');
+      for (const point of scaling.points) {
         assert.ok(point.vectorCopies <= point.size, `scanner copy regression at ${point.label}`);
+      }
+    }
+    // Double just the payload. Doubling the entire argument with --linear
+    // would measure many short literals, not growth inside a single one.
+    for (const [shape, piece] of [['plain', 'aa'], ['spaces', 'a '], ['escapes', '\\"'], ['Unicode', '🌍;']]) {
+      const samples = [32, 64, 128, 256, 512, 1024].map(n => ({
+        label: `${shape} literal, ${2 * n} payload scalars`, args: ['"' + piece.repeat(n) + '"'],
+      }));
+      const { results } = await profile('locate', samples);
+      for (const [i, { label, fuel }] of results.entries()) {
+        if (i) assert.ok(fuel.phases.execution <= 2 * results[i - 1].fuel.phases.execution, `literal growth at ${label}`);
       }
     }
   }

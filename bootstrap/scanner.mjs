@@ -64,6 +64,12 @@ export async function checkScanner({ tokenize, locate, checkedLocate }) {
   ].join('\r\n'));
   await compare('ordinary', '  x y   (z)\n;\n<\n>\n\n   \n  x  \n');
   await compare('wide', 'x '.repeat(256) + '\n' + 'x "hello" '.repeat(256));
+  // One large token per line, not a large number of short quoted tokens.
+  for (const piece of ['aa', 'a ', '\\"', '🌍;']) {
+    await compare('literal', '"' + piece.repeat(1024) + '"');
+  }
+  await compare('quoted-punctuation', String.raw`  ["a <b> , () ;","\\","\"🌍;"] ; "ignored"`);
+  await compare('open-literal', 'x "' + '🌍; '.repeat(256) + '\r\n  next', ['E_STRING']);
   await compare('spacing', '   " "  " " x  ; end\r\n  x x x  \r\n   "open', ['E_STRING']);
   await compare('lone-quote', '"\n  next', ['E_STRING']);
   await compare('numbers', '  01 -02 3oops -4oops 0 -0 42 ; ignored 01', Array(4).fill('E_SYNTAX'));
