@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import { checkSource, COMPILER_VERSION } from "./build.js";
 import { compareBehaviour, parseSamples, reviewJson } from "./behaviour.js";
 import { generateSamples } from "./generate-samples.js";
-import { executeExamples, loadExecutable, loadPackageExecutable } from "./execute.js";
+import { reviewExamples } from "./cost-core.js";
+import { loadExecutable, loadPackageExecutable } from "./execute.js";
 import { EditError } from "./edit-error.js";
 import { compileChange } from "./change.js";
 import { packageTarget } from "./impact.js";
@@ -101,9 +102,12 @@ async function readPackage(dir: string, name: string) {
 
 type Target = Snapshot | Awaited<ReturnType<typeof readPackage>>;
 
-function executable(source: Target) {
-  return "modules" in source ? loadPackageExecutable(source.modules, source.ir.moduleName)
-    : loadExecutable(source.ir, source.lineIndex);
+async function executable(source: Target) {
+  if ("modules" in source) {
+    const mod = await loadPackageExecutable(source.modules, source.ir.moduleName);
+    return { mod, modules: source.modules, impact: source.impact };
+  }
+  return { mod: await loadExecutable(source.ir, source.lineIndex), modules: [source] };
 }
 
 async function evaluate(base: Target, next: Target, samplesFile: string, changeFile?: string) {
@@ -133,11 +137,10 @@ async function evaluate(base: Target, next: Target, samplesFile: string, changeF
     "modules" in base ? new Map(base.modules.map(m => [m.ir.moduleName, m.ir])) : undefined) : undefined;
   const samples = generated ? generateSamples(base.ir, base.fn, undefined, [...(change?.hints ?? []), base.fn, next.fn])
     : parseSamples(await fs.readFile(samplesFile, "utf8"));
-  const oldMod = await executable(base);
-  const newMod = await executable(next);
-  const examples = { before: executeExamples(oldMod), after: executeExamples(newMod) };
-  const behaviour = await compareBehaviour(oldMod, base.fn, newMod, next.fn, samples, isDeepStrictEqual, change?.observe);
-  const contract = change?.report(behaviour.counts);
+  const left = await executable(base), right = await executable(next);
+  const { examples, costs } = reviewExamples(left, right, `${base.ir.moduleName}.${base.fn.name}`, change?.limits);
+  const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe);
+  const contract = change?.report(behaviour.counts, costs);
   return {
     ...common, policyChange,
     impact: "impact" in base && "impact" in next ? { before: base.impact, after: next.impact } : undefined,

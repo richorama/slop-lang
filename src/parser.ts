@@ -274,7 +274,7 @@ class Parser {
       const keyword = line.tokens[0]!;
       const second = line.tokens[1];
       if (keyword.raw === "define") {
-        if (change.preservePolicy || change.clauses.length) {
+        if (change.preservePolicy || change.limits || change.clauses.length) {
           this.err("E_SYNTAX", "Definitions must precede all obligations", keyword.span);
           return null;
         }
@@ -291,6 +291,21 @@ class Parser {
         change.definitions.push({ name: second, value });
         continue;
       }
+      if (keyword.raw === "limit") {
+        const metric = second?.raw === "fuel-increase" ? "fuel" : second?.raw === "copy-increase" ? "vectorCopies" : undefined;
+        const amount = line.tokens[2];
+        if (!metric || amount?.kind !== "percent" || line.tokens.length !== 3 || line.children.length) {
+          this.err("E_SYNTAX", "Expected 'limit fuel-increase <N>%' or 'limit copy-increase <N>%'", keyword.span);
+        } else if (change.limits?.[metric] !== undefined) {
+          this.err("E_SYNTAX", `Duplicate ${second!.raw} limit`, keyword.span);
+        } else if (!Number.isSafeInteger(Number(amount.intValue))) {
+          this.err("E_LIMIT", "Cost percentage exceeds the safe integer range", amount.span);
+        } else {
+          change.limits ??= {};
+          change.limits[metric] = Number(amount.intValue);
+        }
+        continue;
+      }
       const preserve = keyword.raw === "preserve";
       if (preserve && second?.raw === "rejection-policy" && line.tokens.length === 2 && !line.children.length) {
         if (change.preservePolicy) this.err("E_SYNTAX", "Duplicate policy obligation", keyword.span);
@@ -298,7 +313,7 @@ class Parser {
         continue;
       }
       if (!preserve && keyword.raw !== "ensure") {
-        this.err("E_SYNTAX", "Expected 'define', 'preserve' or 'ensure'", keyword.span);
+        this.err("E_SYNTAX", "Expected 'define', 'limit', 'preserve' or 'ensure'", keyword.span);
         continue;
       }
       let guard: ExprCst | undefined;
@@ -1964,7 +1979,7 @@ export function parseSource(file: string, bytes: Uint8Array, profile: BuildProfi
 }
 
 export function parseChange(file: string, bytes: Uint8Array, profile: BuildProfile) {
-  const { tokens, diagnostics, lineIndex } = lex(file, bytes, profile);
+  const { tokens, diagnostics, lineIndex } = lex(file, bytes, profile, "change");
   const request = diagnostics.length ? null : new Parser(file, profile, diagnostics).parseChange(tokens);
   return { request: diagnostics.length ? null : request, diagnostics, lineIndex };
 }

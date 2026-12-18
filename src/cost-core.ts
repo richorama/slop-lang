@@ -1,5 +1,7 @@
 import { EditError } from "./edit-error.js";
-import type { executeExamples } from "./outcomes.js";
+import { executeExamples, type Executable } from "./outcomes.js";
+import { DEFAULT_PROFILE } from "./profile.js";
+import { referenceGraph, traceImpact } from "./references.js";
 import type { CheckedModule } from "./package.js";
 
 type Metric = "fuel" | "vectorCopies";
@@ -9,10 +11,12 @@ export type Limits = Partial<Record<Metric, number>>;
 const key = (module: string, label: string) => JSON.stringify([module, label]);
 
 export function measureExamples(modules: CheckedModule[], results: ReturnType<typeof executeExamples>, side: string) {
+  const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const bodies = new Map<string, string>();
   for (const { cst, ir, lineIndex } of modules) {
-    const bytes = new TextEncoder().encode(lineIndex.text);
+    if (!ir.examples.length) continue;
+    const bytes = encoder.encode(lineIndex.text);
     for (const decl of cst.declarations) {
       if (decl.kind !== "ExampleDecl") continue;
       const { startByte, endByte } = decl.expr.span;
@@ -69,4 +73,32 @@ export function compactRows(results: ReturnType<typeof compareMeasured>["results
     return { outcome, failureCode, fuel: fuel.used, vectorCopies: fuel.vectorCopies };
   }
   return results.map(({ before, after, ...row }) => ({ ...row, before: compact(before), after: compact(after) }));
+}
+
+interface Revision {
+  mod: Executable;
+  modules: CheckedModule[];
+  impact?: ReturnType<typeof traceImpact>;
+}
+
+// Use the already-checked snapshots, including the unpublished edit. Run each
+// assertion once; only examples in the target's caller graph supply cost evidence.
+export function reviewExamples(base: Revision, next: Revision, target: string, limits?: Limits) {
+  const trace = limits && DEFAULT_PROFILE.maxFuel;
+  const before = executeExamples(base.mod, trace);
+  const after = executeExamples(next.mod, trace);
+  if (!limits) return { examples: { before, after } };
+
+  function affected({ modules, impact }: Revision, results: typeof before, side: string) {
+    const graph = impact ?? traceImpact(referenceGraph(modules), target);
+    const ids = new Set(graph.affectedExamples.map(e => key(e.module, e.label)));
+    return measureExamples(modules, results.filter(r => ids.has(key(r.module ?? modules[0]!.ir.moduleName, r.label))), side);
+  }
+  const report = compareMeasured(affected(base, before, "before"), affected(next, after, "after"), limits);
+  // Keep path-dependent hotspot locations out of approval hashes.
+  const outcomes = (rows: typeof before) => rows.map(({ fuel, ...result }) => result);
+  return {
+    examples: { before: outcomes(before), after: outcomes(after) },
+    costs: { ...report, results: compactRows(report.results) },
+  };
 }

@@ -13,7 +13,7 @@ export async function compileChange(file: string, cst: ModuleCst, fn: FunctionIr
     { load: loadExecutable, equal: isDeepStrictEqual }, modules);
   const digest = `sha256:${createHash("sha256").update(raw).digest("hex")}`;
   return {
-    hints: change.hints, observe: change.observe,
-    report: (counts: Parameters<typeof change.report>[0]) => ({ digest, ...change.report(counts) }),
+    ...change,
+    report: (...args: Parameters<typeof change.report>) => ({ digest, ...change.report(...args) }),
   };
 }

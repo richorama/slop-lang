@@ -80,3 +80,21 @@ example "saved inputs"
   const browser = await run({}, source, [], load);
   assert.deepEqual(browser.examples, cli.results);
 });
+
+test('budget challenge: CLI and browser distinguish two correct implementations by example cost', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'slop-budget-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const candidate = join(dir, 'delivery.slop');
+  const { budget } = library;
+  for (const [source, expected] of [[budget.source, false], [budget.fixed, true]]) {
+    await writeFile(candidate, source);
+    const cli = await compare('examples/delivery.slop', candidate, 'fee', '--generated', 'examples/premium-budget.change');
+    const { review, examples } = await run(budget, source, [], load);
+    assert.ok(examples.every(e => e.outcome === 'pass'));
+    assert.ok(review.clauses.every(c => c.status === 'passed'));
+    assert.equal(review.costs.ok, expected);
+    assert.equal(review.ok, expected);
+    const { digest, ...contract } = cli.contract;
+    assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });
+  }
+});

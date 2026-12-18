@@ -13,7 +13,7 @@ for (const file of ['index.html', 'style.css', 'app.js', 'worker.js', 'run.js'])
   await write(file, await read(`web/${file}`));
 }
 for (const name of ['lexer', 'parser', 'checker', 'diagnostics', 'ir', 'codegen', 'sourcemap', 'profile',
-  'change-core', 'edit-error', 'sexp-view', 'behaviour', 'data', 'outcomes', 'generate-samples', 'relations']) {
+  'change-core', 'cost-core', 'references', 'edit-error', 'sexp-view', 'behaviour', 'data', 'outcomes', 'generate-samples', 'relations']) {
   const js = await read(`dist/src/${name}.js`);
   assert.doesNotMatch(js, /from "node:/);
   await write(`compiler/${name}.js`, js.replace(/^\/\/# sourceMappingURL=.*$/m, ''));
@@ -30,12 +30,22 @@ const source = await read('examples/delivery.slop');
 const request = await read('examples/premium.change');
 assert.equal(lessons.at(-1).source, source);
 assert.ok(tutorial.includes('```change\n' + request + '```'));
-const solution = (await read('examples/premium.expr')).trimEnd().replaceAll('\n', '\n    ');
-const fixed = source.replace(/(?<=  accept\n    )[^]*?(?=\n\nexample)/, solution);
-assert.notEqual(fixed, source);
-const challenge = { id: 'delivery', title: 'Delivery challenge', source, request, fixed,
+async function withExpression(file) {
+  const expression = (await read(file)).trimEnd().replaceAll('\n', '\n    ');
+  const candidate = source.replace(/(?<=  accept\n    )[^]*?(?=\n\nexample)/, expression);
+  assert.notEqual(candidate, source);
+  return candidate;
+}
+const fixed = await withExpression('examples/premium.expr');
+const challenge = { id: 'delivery', title: 'Delivery challenge', source, request, requestName: 'premium.change', fixed,
   intro: 'Make delivery free from £30 for premium customers only. Keep the £50 threshold for everyone else.',
   prompt: 'The original passes both examples but misses the offer. Edit the condition under accept, then run again.' };
+const budget = { id: 'budget', title: 'Same offer, less work', baseline: source, fixed,
+  source: await withExpression('examples/premium-slow.expr'),
+  request: await read('examples/premium-budget.change'), requestName: 'premium-budget.change',
+  intro: 'The discount works, but one example takes too much work. Fuel counts runtime operations, not milliseconds.',
+  prompt: 'Keep each example within 15% of the original delivery rule. Try changing the order of the two checks inside “and”.' };
+assert.ok(budget.request.startsWith(request));
 const apps = [
   { id: 'split', title: 'Split a bill', intro: 'Divide the bill fairly. Each person pays the base share; the first few pay one extra penny.',
     prompt: 'Try a 1p bill for three diners, or set the table size to zero.', fn: 'divide', fields: [['Bill (p)', 1000], ['People', 3]] },
@@ -46,5 +56,5 @@ const apps = [
     fields: [['From (p)', 1000], ['To (p)', 250], ['Move (p)', 300]] },
 ];
 for (const app of apps) app.source = await read(`examples/${app.id}.slop`);
-await write('library.js', `export const library = ${JSON.stringify({ challenge, lessons, apps }, null, 2)};\n`);
-console.log(`Built dist/site: 1 challenge, ${lessons.length} lessons, ${apps.length} apps`);
+await write('library.js', `export const library = ${JSON.stringify({ challenge, budget, lessons, apps }, null, 2)};\n`);
+console.log(`Built dist/site: 2 challenges, ${lessons.length} lessons, ${apps.length} apps`);

@@ -11,6 +11,7 @@ export type TokenKind =
   | "bang"
   | "operator"
   | "int"
+  | "percent"
   | "bool"
   | "unit"
   | "string"
@@ -83,7 +84,7 @@ function utf8ByteLen(cp: number): number {
   return cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
 }
 
-export function lex(file: string, bytes: Uint8Array, profile: BuildProfile): LexResult {
+export function lex(file: string, bytes: Uint8Array, profile: BuildProfile, mode: "source" | "change" = "source"): LexResult {
   const diagnostics: Diagnostic[] = [];
 
   if (bytes.length > profile.maxSourceBytes) {
@@ -624,6 +625,9 @@ export function lex(file: string, bytes: Uint8Array, profile: BuildProfile): Lex
     // Positive integer literal
     if (isAsciiDigit(ch)) {
       while (i < text.length && isAsciiDigit(text.charCodeAt(i))) advance();
+      // Percentages are request syntax, never application literals.
+      const percent = mode === "change" && text[i] === "%";
+      if (percent) advance();
       if (i < text.length && !isDelimiterOrSpace(text.charCodeAt(i))) {
         while (i < text.length && !isDelimiterOrSpace(text.charCodeAt(i))) advance();
         diagnostics.push(
@@ -637,7 +641,7 @@ export function lex(file: string, bytes: Uint8Array, profile: BuildProfile): Lex
         triviaStart = i;
         continue;
       }
-      const raw = text.slice(tokStartIdx, i);
+      const raw = text.slice(tokStartIdx, percent ? i - 1 : i);
       if (!/^(0|[1-9][0-9]*)$/.test(raw)) {
         diagnostics.push(
           makeDiagnostic({
@@ -662,8 +666,8 @@ export function lex(file: string, bytes: Uint8Array, profile: BuildProfile): Lex
         );
       }
       tokens.push({
-        kind: "int",
-        raw,
+        kind: percent ? "percent" : "int",
+        raw: percent ? `${raw}%` : raw,
         leadingTrivia,
         span: lineIndex.span(file, tokStartByte, bytePos),
         lineIndent: tokenLineIndent,

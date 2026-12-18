@@ -59,6 +59,20 @@ example "unrelated"
   assert.deepEqual(r.affectedExports, ["rates.base.fee", "store.prices"]);
   assert.deepEqual(r.affectedExamples, [{ module: "host", label: "affected" }]);
   assert.equal((await compare(dir, dir, "rates.base.fee", "--generated")).ok, true);
+  const limits = path.join(dir, "fee.change");
+  await fs.writeFile(limits, "change rates.base.fee\n  preserve\n  limit fuel-increase 0%\n");
+  const budget = await compare(dir, dir, "rates.base.fee", "--generated", limits);
+  assert.ok(budget.ok);
+  assert.deepEqual(budget.contract?.costs?.results.map(row => row.module), ["host"]);
+  // A caller can stop using fee without changing the example's text or result.
+  const next = await temporary(t);
+  await fs.cp(dir, next, { recursive: true });
+  const store = path.join(next, "store.slop");
+  const source = await fs.readFile(store, "utf8");
+  await fs.writeFile(store, source.replace("map xs fee", "xs").replace("use rates.base [fee]", ""));
+  const detached = await compare(dir, next, "rates.base.fee", "--generated", limits);
+  assert.equal(detached.ok, false);
+  assert.equal(detached.contract?.costs?.results[0]?.status, "removed");
   await assert.rejects(compare(dir, dir, "store.helper", "--generated"), /exported/);
   await assert.rejects(impact(dir, "rates.fee"), /Unknown/);
 });

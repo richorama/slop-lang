@@ -1,0 +1,9 @@
+change fee
+  preserve rejection-policy
+  preserve when not premium
+  preserve when < subtotal 3000
+  ensure when and premium (>= subtotal 3000)
+    = after 0
+  ensure <= after before
+  limit fuel-increase 15%
+  limit copy-increase 0%

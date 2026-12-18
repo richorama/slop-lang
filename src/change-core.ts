@@ -1,5 +1,6 @@
 import type { Sample } from "./behaviour.js";
 import { checkModule } from "./checker.js";
+import type { reviewExamples } from "./cost-core.js";
 import type { ModuleCst } from "./cst.js";
 import { EditError } from "./edit-error.js";
 import { runtimeFailure, type Executable } from "./outcomes.js";
@@ -80,7 +81,9 @@ export async function compileChangeSource(file: string, raw: Uint8Array, cst: Mo
       }
     }
   };
-  const report = (counts: { nowAccepted: number; nowRejected: number; changedRejection: number; failure: number }) => {
+  const report = (counts: { nowAccepted: number; nowRejected: number; changedRejection: number; failure: number },
+    costs: ReturnType<typeof reviewExamples>["costs"]) => {
+    if (request.limits && !costs) throw new EditError("Missing example cost evidence");
     const policy = request.preservePolicy ? (samePolicy ? "preserved" : "changed") : "not-requested";
     // A rejection or failed execution cannot be treated as a successful
     // payload. Neither can a guard that never fired establish the request.
@@ -88,8 +91,9 @@ export async function compileChangeSource(file: string, raw: Uint8Array, cst: Mo
     return {
       target, evidence: "sampled success pairs, not proof", policy, outcomesPreserved,
       clauses: clauses.map(c => ({ ...c, status: c.errors ? "error" : c.violations ? "violated" : c.checked ? "passed" : "unexercised" })),
-      ok: policy !== "changed" && outcomesPreserved && clauses.every(c => c.checked && !c.violations && !c.errors),
+      ...(costs && { costs }),
+      ok: (costs?.ok ?? true) && policy !== "changed" && outcomesPreserved && clauses.every(c => c.checked && !c.violations && !c.errors),
     };
   };
-  return { hints: functions, observe, report };
+  return { hints: functions, observe, report, limits: request.limits };
 }

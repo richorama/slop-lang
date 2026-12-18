@@ -2,7 +2,7 @@ import { library } from './library.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code'), output = $('output');
-const groups = [[library.challenge], library.lessons, library.apps];
+const groups = [[library.challenge, library.budget], library.lessons, library.apps];
 const names = ['Challenge', 'Lessons', 'Apps'];
 const drafts = new Map();
 let item, view, result, worker, timer;
@@ -44,7 +44,7 @@ function paint() {
   layer.replaceChildren();
   if (code.readOnly && view !== 'request') layer.textContent = text;
   else {
-    const tokens = /(;[^\n]*)|("(?:[^"\\\n]|\\.)*"|\b(?:true|false|\d+)\b)|\b([A-Z][\w-]*)\b|\b(?:module|export|defn|fn|pure|id|enum|record|example|if|let|with|match|case|cond|else|reject|accept|when|body|ensures|requires|change|preserve|ensure|define)\b/g;
+    const tokens = /(;[^\n]*)|("(?:[^"\\\n]|\\.)*"|\b(?:true|false|\d+)\b)|\b([A-Z][\w-]*)\b|\b(?:module|export|defn|fn|pure|id|enum|record|example|if|let|with|match|case|cond|else|reject|accept|when|body|ensures|requires|change|preserve|ensure|define|limit)\b/g;
     let offset = 0;
     for (const match of text.matchAll(tokens)) {
       layer.append(text.slice(offset, match.index));
@@ -90,7 +90,7 @@ function reviewPanel(review) {
   add(section, 'p', review.ok ? '✓ Request met on sampled inputs' : '✕ Request not met', review.ok ? 'good' : 'bad');
   const lines = item.request.split('\n');
   for (const clause of review.clauses.filter(c => c.status !== 'passed')) {
-    jump(section, `premium.change:${clause.line} · ${clause.status}`, 'request', clause.line);
+    jump(section, `${item.requestName}:${clause.line} · ${clause.status}`, 'request', clause.line);
     if (clause.witness) {
       const { args: [premium, subtotal], before, after, failureCode } = clause.witness;
       const expected = clause.kind === 'preserve' ? 'Expected no change'
@@ -100,6 +100,17 @@ function reviewPanel(review) {
   }
   if (review.policy === 'changed') add(section, 'p', 'Rejection policy changed.', 'bad');
   if (!review.outcomesPreserved) add(section, 'p', 'Rejection outcomes changed or a call failed.', 'bad');
+  if (review.costs) {
+    const { limits, results, compared, ok } = review.costs;
+    add(section, 'p', `Example limits · +${limits.fuel}% fuel · +${limits.vectorCopies}% vector copies`, ok ? 'good' : 'bad');
+    if (!compared) add(section, 'p', 'No comparable delivery examples. Restore the original assertions.', 'bad');
+    for (const row of results) {
+      const counts = row.status === 'compared'
+        ? `fuel ${row.before.fuel} → ${row.after.fuel}, copies ${row.before.vectorCopies} → ${row.after.vectorCopies}`
+        : row.status;
+      add(section, 'p', `${row.ok ? '✓' : '✕'} ${row.label} · ${counts}`, row.ok ? 'small' : 'bad');
+    }
+  }
   const info = details(section, `${review.sampled} generated inputs · ${review.counts.changedSuccess} changed fees`);
   add(info, 'p', `Rejection policy: ${review.policy}`);
   for (const c of review.clauses) add(info, 'p', `Line ${c.line} · ${c.status} · ${c.checked} checked`);
@@ -222,9 +233,10 @@ function openItem() {
   $('category').textContent = ['Interactive change review', `Learn slop-lang · ${index + 1} of ${items.length}`, 'Sample app'][group];
   for (const id of ['title', 'intro', 'prompt']) $(id).textContent = item[id];
   $('guide-title').textContent = item.request ? 'Your task' : 'Try this';
+  if (item.request) $('request').textContent = item.requestName;
   $('solution').hidden = $('request').hidden = !item.request;
   $('next').href = `#${next.id}`;
-  $('next').textContent = `${item.request ? 'Start lessons' : next.title} →`;
+  $('next').textContent = `${item.request && !next.request ? 'Start lessons' : next.title} →`;
   $('inputs').hidden = !item.fields;
   $('fields').replaceChildren();
   for (const [label, value] of item.fields ?? []) {

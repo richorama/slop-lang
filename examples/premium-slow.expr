@@ -1,0 +1,3 @@
+if or (>= subtotal 5000) (and (>= subtotal 3000) premium)
+  0
+  499

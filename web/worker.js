@@ -11,7 +11,7 @@ async function importModule(mjs) {
 }
 
 self.onmessage = async ({ data: { id, source, inputs } }) => {
-  const item = [library.challenge, ...library.lessons, ...library.apps].find(entry => entry.id === id);
+  const item = [library.challenge, library.budget, ...library.lessons, ...library.apps].find(entry => entry.id === id);
   try {
     self.postMessage(await run(item, source, inputs, importModule));
   } catch (error) {

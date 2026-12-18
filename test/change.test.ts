@@ -231,3 +231,83 @@ defn copy [account: Account] -> Account ! pure
     await assert.rejects(compare(file, file, "copy", "--generated", change), /static checking/);
   }
 });
+
+test("cost limits block a behaviourally correct edit, and apply rechecks the approved request", async t => {
+  const { file, expr, change, handle, run } = await fixture(t);
+  const plain = await run();
+  assert.ok(plain.approval);
+  assert.ok(!("costs" in plain.contract!));
+  const budget = await fs.readFile("examples/premium-budget.change", "utf8");
+  await fs.writeFile(change, budget);
+  await fs.copyFile("examples/premium-slow.expr", expr);
+  const slow = await run();
+  assert.ok(slow.contract?.clauses.every(c => c.status === "passed"));
+  assert.deepEqual(slow.examples, plain.examples);
+  assert.equal(slow.contract?.costs?.compared, 2);
+  assert.deepEqual(slow.contract?.costs?.results.map(r => r.status === "compared" && r.exceeded), [["fuel"], []]);
+  assert.equal(slow.contract?.ok, false);
+  assert.equal(slow.approval, undefined);
+  await fs.copyFile("examples/premium.expr", expr);
+  const fast = await run();
+  assert.ok(fast.approval && fast.contract?.costs?.ok);
+  assert.equal(fast.sampleDigest, plain.sampleDigest);
+  assert.deepEqual(fast.examples, plain.examples);
+  assert.notEqual(fast.approval, plain.approval);
+  await fs.writeFile(change, budget.replace("15%", "14%"));
+  assert.equal((await run()).approval, undefined); // 3 / 21, not rounded to 14%
+  await assert.rejects(apply(file, "fee", handle, expr, "--generated", fast.approval, change), /approval/);
+  await fs.writeFile(change, budget);
+  const applied = await apply(file, "fee", handle, expr, "--generated", fast.approval, change);
+  assert.equal(applied.published, true);
+  assert.deepEqual(applied.contract?.costs, fast.contract.costs);
+});
+
+test("only stable affected examples count; a new copy from zero fails even with a high allowance", async t => {
+  const { file, other, change } = await fixture(t);
+  const base = `module pages
+export ids
+defn ids [x: Int] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000701"
+  body
+    [x, 2]
+example "unrelated"
+  true
+`;
+  const example = `example "pages 🪴"
+  = (ids 1) [1, 2]
+`;
+  await fs.writeFile(change, "change ids\n  preserve\n  limit copy-increase 100%\n");
+  const check = async (left: string, right: string) => {
+    await fs.writeFile(file, left);
+    await fs.writeFile(other, right);
+    const r = await compare(file, other, "ids", "--generated", change);
+    assert.equal(r.ok, false);
+    assert.equal(r.contract?.clauses[0]?.status, "passed");
+    return r.contract!.costs!;
+  };
+  assert.equal((await check(base, base)).compared, 0);
+  assert.equal((await check(base, base + example)).results[0]?.status, "added");
+  assert.equal((await check(base + example, base)).results[0]?.status, "removed");
+  assert.equal((await check(base + example, base + example.replace("ids 1", "ids  1"))).results[0]?.status, "changed");
+  const failing = base + example.replace("[1, 2]", "[1, 3]");
+  assert.equal((await check(failing, failing)).results[0]?.status, "failed");
+  const rows = (await check(base + example, base.replace("[x, 2]", "vec-push [x] 2") + example)).results;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.status, "compared");
+  assert.deepEqual(rows[0]?.exceeded, ["vectorCopies"]);
+  assert.deepEqual(rows[0]?.vectorCopies, { delta: 1, percent: null });
+});
+
+test("limits require a whole percentage, one per metric, and cannot replace value clauses", async t => {
+  const { file, change, run } = await fixture(t);
+  for (const body of ["limit fuel-increase 0%", "limit fuel-increase 0%\n  define n\n    1\n  ensure = n 1",
+    "preserve\n  limit copy-increase 0%\n  limit copy-increase 1%", "ensure = after 1%",
+    ...["fuel 1%", "copy-increase -1%", "fuel-increase 10", "fuel-increase 1.5%", "fuel-increase 01%",
+      "fuel-increase 1% extra", "fuel-increase 1%\n    true", "fuel-increase 9007199254740992%"]
+      .map(spec => `preserve\n  limit ${spec}`)]) {
+    await fs.writeFile(change, `change fee\n  ${body}\n`);
+    await assert.rejects(run(), (e: unknown) => e instanceof EditError && e.diagnostics.some(d => d.span?.file === change), body);
+  }
+  await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace("5000", "10%"));
+  await assert.rejects(inspect(file, "fee"), /Static check failed/);
+});
