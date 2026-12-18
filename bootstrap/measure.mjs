@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { profileInvocations } from '../dist/src/invocations.js';
 import { runExamples } from '../dist/src/build.js';
 
 const compiler = await readFile('bootstrap/seed.slop', 'utf8');
@@ -100,6 +101,18 @@ try {
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
   await measure('seed', compiler + probes + locations, locations ? 5 : 3);
   await writeFile(join(dir, 'seed.slop'), compiler);
+  // Exercise the exported API as well as internal assertions. Repeating an
+  // identical row keeps the payload fixed apart from the number of lines.
+  const cases = join(dir, 'locate.json');
+  const counts = [32, 64, 128, 256, 512, 1024];
+  await writeFile(cases, JSON.stringify(counts.map(n => ({ label: `${n} lines`, args: ['x\n'.repeat(n)] }))));
+  const calls = await profileInvocations(join(dir, 'seed.slop'), 'locate', cases, undefined, 'source');
+  assert.ok(calls.ok, JSON.stringify(calls.scaling));
+  for (const { label, fuel } of calls.results) {
+    const { input, execution, output } = fuel.phases;
+    console.log(`locate ${label}: ${input} input + ${execution} execution + ${output} output; depth ${fuel.maxCallDepth}`);
+    assert.equal(input + execution + output, fuel.used);
+  }
   const parsed = await measure('arena', arena + expressions, widths.length);
   const laidOut = await measure('layout', layout + rows, heights.length * 2);
   // Allow small constant changes, but catch copying a growing prefix

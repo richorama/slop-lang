@@ -274,7 +274,7 @@ class Parser {
       const keyword = line.tokens[0]!;
       const second = line.tokens[1];
       if (keyword.raw === "define") {
-        if (change.preservePolicy || change.limits || change.clauses.length) {
+        if (change.preservePolicy || change.limits || change.scaling || change.clauses.length) {
           this.err("E_SYNTAX", "Definitions must precede all obligations", keyword.span);
           return null;
         }
@@ -289,6 +289,18 @@ class Parser {
         const value = this.parseLineExpr(line.children[0]!);
         if (!value) return null;
         change.definitions.push({ name: second, value });
+        continue;
+      }
+      if (keyword.raw === "expect") {
+        const named = line.tokens.length === 5 && line.tokens[3]?.raw === "by" && line.tokens[4]?.kind === "name";
+        if (second?.raw !== "scaling" || line.tokens[2]?.raw !== "linear" ||
+            (line.tokens.length !== 3 && !named) || line.children.length) {
+          this.err("E_SYNTAX", "Expected 'expect scaling linear [by <parameter>]'", keyword.span);
+        } else if (change.scaling) {
+          this.err("E_SYNTAX", "Duplicate scaling expectation", keyword.span);
+        } else {
+          change.scaling = { by: line.tokens[4]?.raw };
+        }
         continue;
       }
       if (keyword.raw === "limit") {
@@ -313,7 +325,7 @@ class Parser {
         continue;
       }
       if (!preserve && keyword.raw !== "ensure") {
-        this.err("E_SYNTAX", "Expected 'define', 'limit', 'preserve' or 'ensure'", keyword.span);
+        this.err("E_SYNTAX", "Expected 'define', 'limit', 'expect', 'preserve' or 'ensure'", keyword.span);
         continue;
       }
       let guard: ExprCst | undefined;

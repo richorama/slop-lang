@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import { checkSource, COMPILER_VERSION } from "./build.js";
 import { compareBehaviour, parseSamples, reviewJson } from "./behaviour.js";
 import { generateSamples } from "./generate-samples.js";
+import { measureInvocation } from "./invocations.js";
+import { linearSeries } from "./scaling.js";
 import { reviewExamples } from "./cost-core.js";
 import { loadExecutable, loadPackageExecutable } from "./execute.js";
 import { EditError } from "./edit-error.js";
@@ -102,12 +104,12 @@ async function readPackage(dir: string, name: string) {
 
 type Target = Snapshot | Awaited<ReturnType<typeof readPackage>>;
 
-async function executable(source: Target) {
+async function executable(source: Target, trace = false) {
   if ("modules" in source) {
-    const mod = await loadPackageExecutable(source.modules, source.ir.moduleName);
+    const mod = await loadPackageExecutable(source.modules, source.ir.moduleName, DEFAULT_PROFILE, trace);
     return { mod, modules: source.modules, impact: source.impact };
   }
-  return { mod: await loadExecutable(source.ir, source.lineIndex), modules: [source] };
+  return { mod: await loadExecutable(source.ir, source.lineIndex, DEFAULT_PROFILE, trace), modules: [source] };
 }
 
 async function evaluate(base: Target, next: Target, samplesFile: string, changeFile?: string) {
@@ -135,12 +137,22 @@ async function evaluate(base: Target, next: Target, samplesFile: string, changeF
   const change = changeFile !== undefined ? await compileChange(changeFile, base.cst, base.fn,
     reviewJson(base.policy.rejects) === reviewJson(next.policy.rejects) && !!next.fn.decision,
     "modules" in base ? new Map(base.modules.map(m => [m.ir.moduleName, m.ir])) : undefined) : undefined;
+  if (change?.scaling && generated) throw new EditError("Scaling requires an explicit sample file");
   const samples = generated ? generateSamples(base.ir, base.fn, undefined, [...(change?.hints ?? []), base.fn, next.fn])
     : parseSamples(await fs.readFile(samplesFile, "utf8"));
-  const left = await executable(base), right = await executable(next);
+  const series = change?.scaling ? linearSeries(next.fn, samples, change.scaling.by) : undefined;
+  const left = await executable(base), right = await executable(next, !!series);
   const { examples, costs } = reviewExamples(left, right, `${base.ir.moduleName}.${base.fn.name}`, change?.limits);
-  const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe);
-  const contract = change?.report(behaviour.counts, costs);
+  // Profile the very same candidate invocation used for the value comparison.
+  const rows: Awaited<ReturnType<typeof measureInvocation>>["row"][] = [];
+  const invoke = series && (async (sample: typeof samples[number]) => {
+    const result = await measureInvocation(right.mod, next.fn, sample, DEFAULT_PROFILE.maxFuel);
+    rows.push(result.row);
+    if (!result.ok) throw result.error;
+    return result.value;
+  });
+  const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe, invoke);
+  const contract = change?.report(behaviour.counts, costs, series?.(rows));
   return {
     ...common, policyChange,
     impact: "impact" in base && "impact" in next ? { before: base.impact, after: next.impact } : undefined,

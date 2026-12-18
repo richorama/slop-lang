@@ -7,6 +7,7 @@ import { loadExecutable, loadPackageExecutable } from "./execute.js";
 import { generateSamples } from "./generate-samples.js";
 import type { FunctionIr } from "./ir.js";
 import { InvocationTrace, runtimeFailure, type Executable } from "./outcomes.js";
+import { linearSeries } from "./scaling.js";
 import { DEFAULT_PROFILE } from "./profile.js";
 
 // Keep values available to the behaviour observer but out of profiling reports.
@@ -26,7 +27,7 @@ export async function measureInvocation(mod: Executable, fn: FunctionIr, sample:
   }
 }
 
-export async function profileInvocations(input: string, target: string, samplesFile: string, profile = DEFAULT_PROFILE) {
+export async function profileInvocations(input: string, target: string, samplesFile: string, profile = DEFAULT_PROFILE, linearBy?: string) {
   const project = await checkProject(input, profile);
   if (!project.ok) throw new EditError("Cannot profile unchecked source", project.diagnostics);
   const split = target.lastIndexOf(".");
@@ -35,8 +36,10 @@ export async function profileInvocations(input: string, target: string, samplesF
   const fn = source?.ir.functions.find(f => f.exported && f.name === target.slice(split + 1));
   if (!source || !fn) throw new EditError(`Expected an exported function: ${target}`);
   const generated = samplesFile === "--generated";
+  if (generated && linearBy !== undefined) throw new EditError("Scaling requires an explicit sample file");
   if (generated && fn.requires.length) throw new EditError("Supply explicit in-domain samples for functions with requires");
   const samples = generated ? generateSamples(source.ir, fn) : parseSamples(await readFile(samplesFile, "utf8"));
+  const series = linearBy === undefined ? undefined : linearSeries(fn, samples, linearBy);
   const mod = project.isPackage ? await loadPackageExecutable(project.modules, source.ir.moduleName, profile, true)
     : await loadExecutable(source.ir, source.lineIndex, profile, true);
   const results = [];
@@ -46,7 +49,8 @@ export async function profileInvocations(input: string, target: string, samplesF
     if (!invocation.ok) failures++;
     results.push(invocation.row);
   }
-  return { ok: failures === 0, target, compilerVersion: COMPILER_VERSION, profile, revision: project.revision,
+  const scaling = series?.(results);
+  return { ok: failures === 0 && (scaling?.ok ?? true), scaling, target, compilerVersion: COMPILER_VERSION, profile, revision: project.revision,
     sampleSource: generated ? "generated" : "file", sampleDigest: `sha256:${createHash("sha256").update(reviewJson(samples)).digest("hex")}`,
     sampled: samples.length, failures, results };
 }

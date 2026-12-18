@@ -1,0 +1,3 @@
+change collect
+  preserve
+  expect scaling linear by pages

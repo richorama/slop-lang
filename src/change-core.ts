@@ -1,3 +1,4 @@
+import type { ScalingReport } from "./scaling.js";
 import type { Sample } from "./behaviour.js";
 import { checkModule } from "./checker.js";
 import type { reviewExamples } from "./cost-core.js";
@@ -82,7 +83,8 @@ export async function compileChangeSource(file: string, raw: Uint8Array, cst: Mo
     }
   };
   const report = (counts: { nowAccepted: number; nowRejected: number; changedRejection: number; failure: number },
-    costs: ReturnType<typeof reviewExamples>["costs"]) => {
+    costs: ReturnType<typeof reviewExamples>["costs"], scaling?: ScalingReport) => {
+    if (request.scaling && !scaling) throw new EditError("Scaling requires an explicit sample file");
     if (request.limits && !costs) throw new EditError("Missing example cost evidence");
     const policy = request.preservePolicy ? (samePolicy ? "preserved" : "changed") : "not-requested";
     // A rejection or failed execution cannot be treated as a successful
@@ -92,8 +94,9 @@ export async function compileChangeSource(file: string, raw: Uint8Array, cst: Mo
       target, evidence: "sampled success pairs, not proof", policy, outcomesPreserved,
       clauses: clauses.map(c => ({ ...c, status: c.errors ? "error" : c.violations ? "violated" : c.checked ? "passed" : "unexercised" })),
       ...(costs && { costs }),
-      ok: (costs?.ok ?? true) && policy !== "changed" && outcomesPreserved && clauses.every(c => c.checked && !c.violations && !c.errors),
+      ...(scaling && { scaling }),
+      ok: (scaling?.ok ?? true) && (costs?.ok ?? true) && policy !== "changed" && outcomesPreserved && clauses.every(c => c.checked && !c.violations && !c.errors),
     };
   };
-  return { hints: functions, observe, report, limits: request.limits };
+  return { hints: functions, observe, report, limits: request.limits, scaling: request.scaling };
 }

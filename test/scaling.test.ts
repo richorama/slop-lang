@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { apply, compare, inspect, review } from "../src/edit.js";
+import { profileInvocations } from "../src/invocations.js";
+import { DEFAULT_PROFILE } from "../src/profile.js";
+
+async function fixture(t: TestContext) {
+  const dir = await mkdtemp(join(tmpdir(), "slop-scaling-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "pages.slop");
+  await copyFile("examples/pages.slop", file);
+  return { file, cases: join(dir, "cases.json"), change: join(dir, "pages.change") };
+}
+
+const samples = "examples/pages.json", request = "examples/pages.change", expr = "examples/pages.expr";
+
+test("scaling catches a correct but expensive implementation, gates approval and replays on apply", async t => {
+  const { file, change, cases } = await fixture(t);
+  const profile = () => {
+    const { status, stdout } = spawnSync(process.execPath, ["dist/src/cli.js", "profile", file, "collect", samples,
+      "--linear", "pages"], { encoding: "utf8" });
+    return { status, ...JSON.parse(stdout) };
+  };
+  const slow = profile();
+  assert.equal(slow.status, 1);
+  assert.equal(slow.failures, 0);
+  assert.equal(slow.scaling.points[1].ceiling, 2 * slow.scaling.points[0].execution);
+  assert.equal(slow.scaling.points[1].ok, false);
+  const { handle, expression } = await inspect(file, "collect");
+  await writeFile(cases, expression);
+  const blocked = await review(file, "collect", handle, cases, samples, request);
+  assert.equal(blocked.approval, undefined);
+  assert.equal(blocked.contract?.clauses[0]?.status, "passed");
+  assert.deepEqual(blocked.contract?.scaling, slow.scaling);
+  await writeFile(change, "change collect\n  preserve\n  expect scaling linear\n  limit copy-increase 0%\n");
+  const fast = await review(file, "collect", handle, expr, samples, change);
+  assert.ok(fast.approval && fast.contract?.scaling?.ok && fast.contract.costs?.ok);
+  assert.equal(fast.behaviour.counts.unchanged, 4);
+  await apply(file, "collect", handle, expr, samples, fast.approval, change);
+  const measured = profile();
+  assert.equal(measured.status, 0);
+  assert.deepEqual(measured.scaling, fast.contract.scaling);
+  assert.deepEqual(measured.scaling.points.map((p: {vectorCopies: number}) => p.vectorCopies), [8, 16, 32, 64]);
+});
+
+test("scaling rejects invalid requests, non-repeated inputs and generated samples", async t => {
+  const { file, cases, change } = await fixture(t);
+  for (const clause of ["expect scaling", "expect scaling linear by", "expect scaling linear by missing",
+    "expect scaling linear\n  expect scaling linear", "expect scaling quadratic", "expect scaling linear\n    true"]) {
+    await writeFile(change, `change collect\n  preserve\n  ${clause}\n`);
+    await assert.rejects(compare(file, file, "collect", samples, change));
+  }
+  await assert.rejects(compare(file, file, "collect", "--generated", request), /explicit/);
+  for (const sizes of [[], [1, 2], [0, 0, 0], [1, 3, 6], [2, 4, 3]]) {
+    await writeFile(cases, JSON.stringify(sizes.map((size, i) => ({ label: String(i), args: [Array(size).fill([1])] }))));
+    await assert.rejects(compare(file, file, "collect", cases, request));
+  }
+  await writeFile(cases, JSON.stringify([[[1]], [[1], [2]], [[1], [2], [1], [2]]].map((xs, i) => ({ label: String(i), args: [xs] }))));
+  await assert.rejects(compare(file, file, "collect", cases, request), /repeat/);
+  const exhausted = await profileInvocations(file, "collect", samples, { ...DEFAULT_PROFILE, maxFuel: 500 }, "pages");
+  assert.equal(exhausted.scaling?.ok, false);
+  assert.equal(exhausted.scaling?.points.at(-1)?.failureCode, "R_FUEL");
+});
+
+test("scaling measures Unicode scalars, holds other inputs fixed and rejects business rejections", async t => {
+  const { file, cases, change } = await fixture(t);
+  await writeFile(file, `module words
+export count Problem
+enum Problem
+  id "018f0000-0000-7000-8000-000000000731"
+  Empty
+defn count [text: String, prefix: String] -> Result<Int, Problem> ! pure
+  id "018f0000-0000-7000-8000-000000000732"
+  reject Problem.Empty when = prefix ""
+  accept
+    string-length text
+`);
+  const write = (prefix: string[]) => writeFile(cases, JSON.stringify(prefix.map((s, i) =>
+    ({ label: String(i), args: ["🌳".repeat(2 ** i), s] }))));
+  const check = () => compare(file, file, "count", cases, change);
+  await write(["a", "a", "a"]);
+  await writeFile(change, "change count\n  preserve\n  expect scaling linear\n");
+  await assert.rejects(check(), /select it by name/);
+  await writeFile(change, "change count\n  preserve\n  expect scaling linear by text\n");
+  const valid = await check();
+  assert.ok(valid.ok);
+  assert.deepEqual(valid.contract?.scaling?.points.map(p => p.size), [1, 2, 4]);
+  await write(["a", "b", "b"]);
+  await assert.rejects(check(), /hold other arguments fixed/);
+  await write(["", "", ""]);
+  const rejected = await check();
+  assert.equal(rejected.contract?.scaling?.ok, false);
+  assert.equal(rejected.contract?.scaling?.points[0]?.outcome, "rejection");
+});

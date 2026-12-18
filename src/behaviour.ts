@@ -22,12 +22,12 @@ export function parseSamples(text: string): Sample[] {
   return rows;
 }
 
-function observer(mod: Executable, fn: FunctionIr) {
+function observer(mod: Executable, fn: FunctionIr, invoke?: (sample: Sample) => Promise<unknown>) {
   const uncovered = new Set(fn.decision?.rejects.map(rule => rule.error));
   let successes = 0;
   const run = async (sample: Sample) => {
     try {
-      const value = await mod.slop[fn.name]!(...sample.args);
+      const value = invoke ? await invoke(sample) : await mod.slop[fn.name]!(...sample.args);
       if (fn.returnType.kind === "Result" && (value as { tag: string }).tag === "Err") {
         if (fn.decision && fn.returnType.err.kind === "Enum") {
           const error = (value as { error: { tag: string } }).error;
@@ -48,9 +48,10 @@ export async function compareBehaviour(
   before: Executable, oldFn: FunctionIr, after: Executable, newFn: FunctionIr, samples: Sample[],
   equal: (a: unknown, b: unknown) => boolean,
   observeSuccess?: (sample: Sample, before: unknown, after: unknown) => Promise<void>,
+  invokeAfter?: (sample: Sample) => Promise<unknown>,
 ) {
   const left = observer(before, oldFn);
-  const right = observer(after, newFn);
+  const right = observer(after, newFn, invokeAfter);
   const counts = { unchanged: 0, changedSuccess: 0, changedRejection: 0, nowAccepted: 0, nowRejected: 0, failure: 0 };
   const witnesses = [];
   for (const sample of samples) {

@@ -1,0 +1,14 @@
+module pages
+export collect
+
+defn append [out: Vec<Int>, page: Vec<Int>] -> Vec<Int> ! pure
+  body
+    vec-concat out page
+
+defn collect [pages: Vec<Vec<Int>>] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000721"
+  body
+    fold append [] pages
+
+example "preserve order across empty pages"
+  = (collect [[1, 2], [], [3]]) [1, 2, 3]

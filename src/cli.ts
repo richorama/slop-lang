@@ -39,7 +39,7 @@ function usageText(): string {
     `  slop-lang metrics <file|package-dir> [--modules a,b] [--exclude a.fn,b.fn] [--summary]\n` +
     `  slop-lang context <file|package-dir> <function|module.function> [--depth N] [--max-bytes N] [--example LABEL]\n` +
     `Profiling (JSON output):\n` +
-    `  slop-lang profile <file|package-dir> <function|module.function> <samples.json|--generated>\n` +
+    `  slop-lang profile <file|package-dir> <function|module.function> <samples.json|--generated> [--linear PARAM]\n` +
     `  slop-lang costs <before> <after> [--summary] [--max-fuel-increase PERCENT] [--max-copy-increase PERCENT]\n` +
     `Package review (JSON output):\n` +
     `  slop-lang impact <package-dir> <module.function>\n` +
@@ -111,6 +111,10 @@ async function main(argv: string[]): Promise<number> {
         args.splice(at, 2);
       }
     }
+    if (cmd === "profile" && args.length === 5 && args[3] === "--linear" && args[4]) {
+      analysis.set("--linear", args[4]);
+      args.splice(3, 2);
+    }
     let change: string | undefined;
     if (cmd === "compare" || cmd === "review" || cmd === "apply") {
       if (args.length === arity[cmd] + 2 && args.at(-2) === "--change" && args.at(-1)) {
@@ -160,7 +164,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(reviewJson(analysis.has("--summary") ? summarizeCosts(report) : report, 2) + "\n");
         return report.ok ? 0 : 1;
       }
-      const result = cmd === "profile" ? await profileInvocations(file!, second!, third!)
+      const result = cmd === "profile" ? await profileInvocations(file!, second!, third!, undefined, analysis.get("--linear"))
         : cmd === "challenge" ? await challenge(file!, second!, limit, strategy)
         : cmd === "impact" ? await impact(file!, second!)
         : cmd === "inspect" ? { ok: true, ...await inspect(file!, second!) }

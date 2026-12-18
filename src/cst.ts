@@ -353,6 +353,7 @@ export interface ChangeCst {
   target: Token;
   definitions: { name: Token; value: ExprCst }[];
   preservePolicy: boolean;
+  scaling?: { by?: string };
   limits?: { fuel?: number; vectorCopies?: number };
   clauses: { keyword: Token; guard?: ExprCst; predicate?: ExprCst }[];
 }
