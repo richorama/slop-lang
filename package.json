@@ -11,6 +11,7 @@
   "scripts": {
     "build": "tsc && node scripts/formatter.mjs",
     "bootstrap": "npm run build && node bootstrap/verify.mjs --emit",
+    "bench:incremental": "npm run build && node bench/incremental.mjs",
     "bench:builders": "npm run build && node bench/builders.mjs",
     "bench:quotes": "npm run build && node bench/quotes.mjs",
     "bench:mutations": "npm run build && node bench/mutations.mjs",

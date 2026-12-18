@@ -4,7 +4,7 @@ The release goal is to edit a real Slop package, see accurate feedback in the
 terminal or editor, and deliver the same rules to a browser and a server.
 A milestone is complete only with runnable evidence. Preserve 0.5 packages.
 
-- [ ] Terminal: `watch` checks files/packages, optionally tests, survives bad
+- [x] Terminal: `watch` checks files/packages, optionally tests, survives bad
   saves, and offers machine-readable results. Measure incremental checking on
   the self-hosted compiler; compare cached results with clean checks.
 - [ ] Editor: helpful name diagnostics, stdio Language Server Protocol (LSP)

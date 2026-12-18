@@ -33,6 +33,7 @@ function usageText(): string {
     `  slop-lang demo [--json]  Try a cross-module review on a temporary checkout\n` +
     `  slop-lang test <file|package-dir> [--fuel] [--json]\n` +
     `  slop-lang simulate <file|package-dir> <events.json> [--module NAME]  Stream JSON lines\n` +
+    `  slop-lang watch <file|package-dir> [--test] [--json]  Check saves until interrupted\n` +
     `  slop-lang check <file|package-dir> [--json]\n` +
     `  slop-lang fmt <file> [--check] [--json]  Print formatted source or check without writing\n` +
     `  slop-lang build <file|package-dir> --out-dir <new-dir> [--app FUNCTION|MODULE.FUNCTION] [--json]\n` +
@@ -243,6 +244,24 @@ async function main(argv: string[]): Promise<number> {
       return changed ? 1 : 0;
     }
     process.stdout.write(json ? JSON.stringify(result) + "\n" : result.source);
+    return 0;
+  }
+
+  if (cmd === "watch") {
+    const file = filtered[1];
+    if (!file || file.startsWith("--") || !(filtered.length === 2 || (filtered.length === 3 && filtered[2] === "--test"))) {
+      const d = makeDiagnostic({ code: "E_IO", severity: "error", message: "Usage: slop watch <file|package-dir> [--test] [--json]" });
+      emitOutput(json, { ok: false, diagnostics: [d] }, [d]);
+      return 2;
+    }
+    const { watch } = await import("./watch.js");
+    for await (const report of watch(file, filtered.includes("--test"))) {
+      const { tests, reused } = report;
+      const lines = report.diagnostics.map(formatDiagnosticHuman);
+      for (const r of tests?.results ?? []) if (r.outcome !== "pass") lines.push(`FAIL ${r.label}: ${r.failureCode ?? r.outcome}`);
+      lines.push(`${report.ok ? "OK" : "FAIL"} ${file} (${reused.length} reused)` + (tests ? ` ${tests.passed} passed, ${tests.failed} failed` : ""));
+      if (!process.stdout.write((json ? JSON.stringify(report) : lines.join("\n")) + "\n")) await once(process.stdout, "drain");
+    }
     return 0;
   }
 

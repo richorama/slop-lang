@@ -109,7 +109,27 @@ function dependencyOrder(parsed: Map<string, ParsedModule>): string[] {
   return ready;
 }
 
-export async function checkPackage(root: string, profile: BuildProfile) {
+// One slot per manifest entry, scoped to a single sequential editing session.
+interface Slot {
+  content: Buffer;
+  parsed: ReturnType<typeof parseSource>;
+  check?: { imports: ModuleIr[]; result: ReturnType<typeof checkModule> };
+}
+export class PackageCache {
+  readonly slots = new Map<string, Slot>();
+  readonly reused: string[] = [];
+  private profile = "";
+  begin(profile: BuildProfile) {
+    this.reused.length = 0;
+    const key = JSON.stringify(profile);
+    if (this.profile !== key) this.slots.clear();
+    this.profile = key;
+  }
+}
+
+export async function checkPackage(root: string, profile: BuildProfile, cache = new PackageCache(),
+  overlays?: ReadonlyMap<string, Buffer>) {
+  cache.begin(profile);
   const diagnostics: Diagnostic[] = [];
   const entries: { relativePath: string; content: Buffer }[] = [];
   const modules: CheckedModule[] = [];
@@ -122,10 +142,17 @@ export async function checkPackage(root: string, profile: BuildProfile) {
     entries.push({ relativePath: "slop.json", content: manifest });
     const parsed = new Map<string, ParsedModule>();
     const files = readManifest(manifest, profile);
+    const paths = new Set(files.values());
+    for (const key of cache.slots.keys()) if (!paths.has(key)) cache.slots.delete(key);
     for (const [name, relativePath] of files) {
-      const content = await readInput(root, relativePath);
+      const content = overlays?.get(path.resolve(root, relativePath)) ?? await readInput(root, relativePath);
       entries.push({ relativePath, content });
-      const { cst, lineIndex, diagnostics: errors } = parseSource(relativePath, content, profile);
+      let slot = cache.slots.get(relativePath);
+      if (!slot?.content.equals(content)) {
+        slot = { content: Buffer.from(content), parsed: parseSource(relativePath, content, profile) };
+        cache.slots.set(relativePath, slot);
+      }
+      const { cst, lineIndex, diagnostics: errors } = slot.parsed;
       diagnostics.push(...errors);
       if (!cst || !lineIndex) continue;
       if (cst.moduleDecl.name !== name) {
@@ -152,7 +179,16 @@ export async function checkPackage(root: string, profile: BuildProfile) {
     for (const name of dependencyOrder(parsed)) {
       const { cst, lineIndex } = parsed.get(name)!;
       if (cst.uses.some(u => !checked.has(u.moduleName))) continue; // dependency failed
-      const result = checkModule(cst, profile, checked);
+      const slot = cache.slots.get(files.get(name)!)!;
+      // The CST is unchanged. Identity of direct imports captures transitive
+      // edits too: each recheck builds fresh IR, even for a body-only edit.
+      const imports = cst.uses.map(u => checked.get(u.moduleName)!);
+      if (slot.check && imports.every((ir, i) => slot.check!.imports[i] === ir)) {
+        cache.reused.push(name);
+      } else {
+        slot.check = { imports, result: checkModule(cst, profile, checked) };
+      }
+      const { result } = slot.check;
       diagnostics.push(...result.diagnostics);
       const { ir } = result;
       if (!ir) continue;

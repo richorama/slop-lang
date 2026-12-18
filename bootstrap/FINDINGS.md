@@ -663,3 +663,15 @@ compiler diagnostics as well as formatting.
 state to resume a pure scan. A future scan operation returning both final
 state and mapped outputs could avoid retaining the entire `Vec<Cursor>`.
 Measure that separately before adding a primitive.
+
+## Incremental checking: edit location matters
+
+`npm run bench:incremental` alternates clean and cached checks of the same
+comment edits, comparing diagnostics and IR. On Node 24.15.0 (Linux arm64),
+medians of seven after two warmups: editing `compiler.slop` reused 11/12
+module checks (27.8 → 7.6 ms); editing `seed.slop` reused 0/12 (21.9 → 14.5
+ms), though unchanged parses were still useful. These are checker timings,
+not save-to-display latency. `watch` also polls every 300 ms and `--test`
+executes all examples in a fresh worker so Node can reclaim the generated ES
+modules. A future interface cache would need to preserve imported type
+registries and locations, not merely compare exported function names.
