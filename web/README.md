@@ -21,6 +21,9 @@ with your usual static HTTP server, not `file://`. Rebuild after edits.
 
 - Edit the `.slop` tab. **Run** or Ctrl/⌘ + Enter compiles and runs the examples.
   Click a diagnostic for its source line. The JS and `.d.ts` views are read-only.
+- **Format** runs the same Slop spacing rules as `slop fmt` without executing
+  the draft. Syntax errors leave the draft untouched. **Undo format** restores
+  the previous text until your next edit, run or navigation.
 - The **delivery challenge** always compares your current edit with the original
   module, against the fixed `premium.change` tab. Try changing `5000` to `3000`.
   Both examples pass, but ordinary orders get a discount. **Load solution**

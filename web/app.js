@@ -184,13 +184,27 @@ function invalidate(message) {
   output.replaceChildren();
   add(panel('Output'), 'p', message);
 }
-function run() {
+function showFormatted(data) {
+  if (!data.changed) return invalidate('Already formatted. Run to check the draft.');
+  if (data.source.length > code.maxLength) return invalidate('Formatted draft exceeds the editor limit. Source unchanged.');
+  const previous = source();
+  drafts.set(item.id, data.source);
+  show('source');
+  invalidate('Formatted. Run to check the draft.');
+  add(output.firstElementChild, 'button', 'Undo format').onclick = () => {
+    drafts.set(item.id, previous);
+    show('source');
+    invalidate('Formatting undone. Run to check the draft.');
+  };
+}
+function run(action = 'run') {
   if (view !== 'source') show('source');
-  invalidate('Running…');
+  invalidate(action === 'format' ? 'Formatting…' : 'Running…');
   const current = worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   function finish(data) {
     if (current !== worker) return;
     cancel();
+    if (action === 'format' && data.ok) return showFormatted(data);
     result = data;
     $('mjs').disabled = !data.mjs;
     $('dts').disabled = !data.dts;
@@ -199,7 +213,7 @@ function run() {
   worker.onmessage = event => finish(event.data);
   worker.onerror = event => finish({ error: event.message || 'Worker unavailable. Use the local server or GitHub Pages.' });
   timer = setTimeout(() => finish({ error: 'Stopped after 8 seconds. Try a smaller example.' }), 8000);
-  worker.postMessage({ id: item.id, source: source(), inputs: [...$('fields').querySelectorAll('input')].map(input => input.value) });
+  worker.postMessage({ action, id: item.id, source: source(), inputs: [...$('fields').querySelectorAll('input')].map(input => input.value) });
 }
 function replace(text) {
   drafts.set(item.id, text);
@@ -228,7 +242,8 @@ $('inputs').oninput = () => {
   invalidate('Inputs changed. Run to recalculate.');
 };
 $('inputs').onsubmit = event => { event.preventDefault(); run(); };
-$('run').onclick = run;
+$('run').onclick = () => run();
+$('format').onclick = () => run('format');
 $('solution').onclick = () => replace(item.fixed);
 $('reset').onclick = () => { $('inputs').reset(); replace(item.source); };
 $('save').onclick = () => {

@@ -13,12 +13,14 @@ for (const file of ['index.html', 'style.css', 'app.js', 'worker.js', 'run.js'])
   await write(file, await read(`web/${file}`));
 }
 for (const name of ['lexer', 'parser', 'checker', 'diagnostics', 'ir', 'codegen', 'sourcemap', 'profile',
-  'change-core', 'cost-core', 'references', 'edit-error', 'sexp-view', 'behaviour', 'scaling', 'data', 'outcomes', 'generate-samples', 'relations']) {
+  'format', 'change-core', 'cost-core', 'references', 'edit-error', 'sexp-view', 'behaviour', 'scaling', 'data', 'outcomes', 'generate-samples', 'relations']) {
   const js = await read(`dist/src/${name}.js`);
   assert.doesNotMatch(js, /from "node:/);
   await write(`compiler/${name}.js`, js.replace(/^\/\/# sourceMappingURL=.*$/m, ''));
 }
 await write('slop-runtime.mjs', generateRuntimeMjs());
+const formatter = await read('dist/src/formatter.mjs');
+await write('compiler/formatter.mjs', formatter.replace('"./slop-runtime.mjs"', '"../slop-runtime.mjs"'));
 const tutorial = await read('learn.md');
 const lessons = tutorial.split(/^## /m).slice(1).filter(section => section.includes('```slop\n')).map(section => {
   const [, title, intro, source, prompt] = section.match(/^(.+)\n\n([\s\S]*?)\n\n```slop\n([\s\S]*?)```\n\n\*\*Try:\*\* (.+)/);

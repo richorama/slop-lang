@@ -123,3 +123,25 @@ test('doubling challenge: browser and CLI check both values and scaling on ident
     assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });
   }
 });
+
+test('playground: worker formats a draft with the CLI rules without running or checking it', async t => {
+  const { formatSource } = await import('../dist/src/format.js');
+  let reply;
+  globalThis.self = { postMessage(data) { reply = data; } };
+  t.after(() => { delete globalThis.self; });
+  await import('../dist/site/worker.js');
+  const format = async source => {
+    reply = undefined;
+    await self.onmessage({ data: { id: challenge.id, action: 'format', source } });
+    return reply;
+  };
+  const draft = 'module   draft\nexample  "oops"\n  missing-name';
+  const result = await format(draft);
+  assert.deepEqual(result, await formatSource('editor.slop', Buffer.from(draft)));
+  assert.equal(result.source, 'module draft\nexample "oops"\n  missing-name\n');
+  assert.equal((await format(result.source)).changed, false);
+  const broken = await format('module draft\n  [');
+  assert.equal(broken.ok, false);
+  assert.equal(broken.source, undefined);
+  assert.equal(broken.diagnostics[0].code, 'E_SYNTAX');
+});

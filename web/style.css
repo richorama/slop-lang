@@ -75,6 +75,8 @@ footer { margin: 20px 0; padding-bottom: 12px; gap: 10px; justify-content: space
   .bar { flex-wrap: wrap; gap: 8px; justify-content: center; padding: 12px 0; }
   nav a { font-size: 14px; }
   .tabs, .toolbar { padding-left: 5px; padding-right: 5px; }
+  .toolbar { flex-wrap: wrap; }
+  .toolbar button { padding-inline: 6px; }
   .tabs button { font-size: 12px; padding-inline: 8px; }
   .codebox > * { font-size: 13px; padding-inline: 8px; }
   #lines { width: 34px; }

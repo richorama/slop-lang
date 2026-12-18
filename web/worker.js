@@ -1,3 +1,4 @@
+import { formatSource } from './compiler/format.js';
 import { run } from './run.js';
 import { library } from './library.js';
 
@@ -10,9 +11,13 @@ async function importModule(mjs) {
   try { return await import(url); } finally { URL.revokeObjectURL(url); }
 }
 
-self.onmessage = async ({ data: { id, source, inputs } }) => {
+self.onmessage = async ({ data: { id, source, inputs, action } }) => {
   const item = [library.challenge, library.budget, library.scaling, ...library.lessons, ...library.apps].find(entry => entry.id === id);
   try {
+    if (action === 'format') {
+      self.postMessage(await formatSource('editor.slop', new TextEncoder().encode(source)));
+      return;
+    }
     self.postMessage(await run(item, source, inputs, importModule));
   } catch (error) {
     self.postMessage({ error: error.message });
