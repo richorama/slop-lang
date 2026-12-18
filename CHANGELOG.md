@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `slop profile` separates exported call fuel into input, execution and output.
+  `--linear PARAM` and `expect scaling linear by PARAM` check execution work
+  on doubled inputs. Try **Double the pages** in the playground.
+
 - `slop costs` compares named example fuel and vector copies across revisions.
   `.change` requests can add `limit fuel-increase 15%` or `limit copy-increase 0%`
   to gate reviews per affected example. Try the new **Same offer, less work**

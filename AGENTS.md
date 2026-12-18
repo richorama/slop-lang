@@ -184,6 +184,12 @@ but quadrupling copies suggests repeated prefix copying.
 On `R_FUEL`, `denied` gives the first unaffordable charge, not the total
 cost of completing the program. Each example gets a fresh 1,000,000 ticks.
 
+`slop profile FILE FUNCTION SAMPLES.json` measures an exported call per sample
+(package: `slop profile DIR MODULE.FUNCTION SAMPLES.json`). Use the same samples
+as `compare`, or `--generated` without preconditions. Inspect `results[].fuel.phases`
+for `input`, `execution` and `output` ticks sharing one budget. Check `failedPhase`
+and `failureCode` on failures. `Err` is a rejection, not a failed call.
+
 `slop costs BEFORE AFTER --summary` compares the same named examples in two
 files or packages under one profile. For a CI limit, add e.g.
 `--max-fuel-increase 10 --max-copy-increase 0` (whole percentages, per example).
@@ -268,6 +274,15 @@ for lost baselines and exceeded limits. Keep original example assertions intact;
 add representative workloads **before** starting the edit. For a runnable pair,
 review `premium-slow.expr` then `premium.expr` against `delivery.slop` with
 `--change premium-budget.change` (all in `examplesDir`).
+
+For growth checks, add `expect scaling linear by pages` alongside `preserve`
+(or other value clauses). Use at least three explicit samples: start with a
+nonempty vector or string parameter named `pages`, then repeat the preceding
+value twice at each step. Keep other arguments fixed. The candidate must
+succeed on every call and use at most twice the previous execution ticks.
+Inspect `contract.scaling.points`. This is sampled evidence, not a proof.
+Try `slop profile pages.slop collect pages.json --linear pages` in `examplesDir`
+(expected exit 1), then review `pages.expr` with `pages.json --change pages.change`.
 
 ## Headless state machines
 

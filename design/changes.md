@@ -121,6 +121,52 @@ not timings or a promise about all baskets.
   exported JS calls. Without `limit` it is absent. For hotspot locations use
   `slop test FILE --fuel --json` or `slop costs BEFORE AFTER`.
 
+## Check how work grows
+
+The [page collector](../examples/pages.slop) joins pages in order. Its fold
+copies every previous page at each step. The [change request](../examples/pages.change)
+asks for the same values and checks how much work the **candidate** does as
+we double the input:
+
+```slop
+change collect
+  preserve
+  expect scaling linear by pages
+```
+
+```sh
+file=examples/pages.slop
+# Exits 1 on purpose: all calls succeed, but the second takes more than twice the work.
+node dist/src/cli.js profile "$file" collect examples/pages.json --linear pages
+# Review the replacement without modifying the file.
+handle=$(node dist/src/cli.js inspect "$file" collect | node -p 'JSON.parse(require("fs").readFileSync(0)).handle')
+node dist/src/cli.js review "$file" collect "$handle" examples/pages.expr examples/pages.json --change examples/pages.change
+```
+
+| Pages | Fold execution ticks | `vec-flatten` execution ticks | Copied slots, fold → flatten |
+| ---: | ---: | ---: | ---: |
+| 4 | 45 | 15 | 20 → 8 |
+| 8 | 117 | 27 | 72 → 16 |
+| 16 | 357 | 51 | 272 → 32 |
+| 32 | 1,221 | 99 | 1,056 → 64 |
+
+- Supply at least three [explicit samples](../examples/pages.json), in order.
+  Start with a nonempty `Vec` or `String`. Each next input must concatenate
+  the previous one with itself, keeping all other arguments equal. Sizes count
+  top-level vector elements or Unicode scalars. `--generated` is not a series.
+- Specify at most one `expect scaling linear` after definitions. Omit `by`
+  only if exactly one parameter is a vector or string. Keep at least one
+  value clause: returning a constant could pass the doubling check alone.
+- `compare`, `review` and `apply` check `contract.scaling` on the same calls
+  used to compare outputs. Every candidate call must succeed (no `Err` or
+  runtime failure). After the first, execution ticks must be **at most 2×**
+  the preceding point's ticks. Boundary costs still count against the
+  [invocation budget](reference.md#profile-exported-calls); they cannot dilute
+  the ratio. Copies are reported, not used for this ceiling.
+- This is a strict test on specific workloads, **not a complexity proof**.
+  A threshold branch can cross the ceiling once; expensive fixed work can
+  hide growth. Test multiple shapes and sizes and keep absolute costs in view.
+
 ## Name an input calculation
 
 [Checkout](../changebench/checkout.change) can define eligibility from the
@@ -157,7 +203,7 @@ request also specifies those, net, total and a price ceiling.
 
 ## What is checked
 
-- One `change <function>` root, optional definitions, optional limits, optional
+- One `change <function>` root, optional definitions, optional limits and scaling, optional
   `preserve rejection-policy` and
   1–32 value clauses. The target must match the exported function selected by
   `compare`, `review` or `apply`. Put `--change <request>` last, after the

@@ -64,7 +64,15 @@ async function smokeTest() {
   assert.equal(guide.version, pkg.version);
   assert.equal(guide.guide, await fs.readFile(path.join(source, 'AGENTS.md'), 'utf8'));
   assert.equal(guide.examplesDir, path.join(installed, 'examples'));
-  const alerts = path.join(guide.examplesDir, 'alerts.slop');
+  const example = name => path.join(guide.examplesDir, name);
+  const profiled = JSON.parse(slop('profile', example('banking.slop'), 'transfer', example('transfers.json')));
+  assert.ok(profiled.ok && profiled.results[0].fuel.phases.output > 0);
+  const pages = example('pages.slop');
+  const { handle } = JSON.parse(slop('inspect', pages, 'collect'));
+  const edit = JSON.parse(slop('review', pages, 'collect', handle, example('pages.expr'), example('pages.json'),
+    '--change', example('pages.change')));
+  assert.ok(edit.approval && edit.contract.scaling.ok);
+  const alerts = example('alerts.slop');
   assert.ok(JSON.parse(slop('test', alerts, '--fuel', '--json')).results[0].fuel.used > 0);
   const frames = slop('simulate', alerts, path.join(guide.examplesDir, 'alerts.json')).trim().split('\n').map(line => JSON.parse(line));
   assert.equal(frames[2].view, '410ms');

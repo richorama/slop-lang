@@ -190,6 +190,36 @@ conversion. Failed preflights contribute zero. See the
 [self-hosting design review](self-hosting.md) for an example.
 Tracing does not change limits, test outcomes, or normal `test` output.
 
+## Profile exported calls
+
+```sh
+slop profile examples/banking.slop transfer examples/transfers.json
+slop profile examples/commerce checkout.quote --generated
+slop profile examples/pages.slop collect examples/pages.json --linear pages
+```
+
+Use `function` for a file and `module.function` for a package. Supply a
+nonempty array of `{ "label": "unique name", "args": [...] }` samples in
+[facade form](../examples/transfers.json), or `--generated` where supported.
+For `requires`, give explicit in-domain samples. The command checks the source,
+then calls the export once per sample through a temporary instrumented facade.
+It does not run examples or add profiling exports to `slop build` output.
+
+Each `results[]` row reports a label, outcome and the [fuel counters](#example-fuel)
+plus `fuel.maxCallDepth` and `fuel.phases`. Input validation, execution
+(including function contracts and callees), and output conversion share a
+fresh budget per call. `input + execution + output = used`, even on failure.
+`failedPhase` and `failureCode` identify failures; arity errors spend zero.
+For example, `simple` in the transfer fixture spends 12 + 107 + 8 = 127 ticks.
+The JSON includes the revision, profile and sample digest but not argument or
+return values. Labels are visible. Fuel is a work count, not elapsed time.
+
+`Result.Err` is an ordinary `rejection` rather than a runtime failure. A
+failure makes the command exit 1 but does not skip subsequent samples.
+`--linear PARAM` also requires a [controlled doubling series](changes.md#check-how-work-grows).
+Inspect `scaling.points` for the candidate's execution counts and ceilings.
+A rejection or exceeded ceiling fails that check even if `failures` is zero.
+
 ## Compare example costs
 
 ```sh
