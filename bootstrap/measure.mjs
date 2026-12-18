@@ -100,18 +100,32 @@ async function measure(name, source, count) {
 try {
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
   await measure('seed', compiler + probes + locations, locations ? 5 : 3);
-  await writeFile(join(dir, 'seed.slop'), compiler);
-  // Exercise the exported API as well as internal assertions. Repeating an
-  // identical row keeps the payload fixed apart from the number of lines.
-  const cases = join(dir, 'locate.json');
-  const counts = [32, 64, 128, 256, 512, 1024];
-  await writeFile(cases, JSON.stringify(counts.map(n => ({ label: `${n} lines`, args: ['x\n'.repeat(n)] }))));
-  const calls = await profileInvocations(join(dir, 'seed.slop'), 'locate', cases, undefined, 'source');
-  assert.ok(calls.ok, JSON.stringify(calls.scaling));
-  for (const { label, fuel } of calls.results) {
-    const { input, execution, output } = fuel.phases;
-    console.log(`locate ${label}: ${input} input + ${execution} execution + ${output} output; depth ${fuel.maxCallDepth}`);
-    assert.equal(input + execution + output, fuel.used);
+  const seed = join(dir, 'seed.slop');
+  await writeFile(seed, compiler);
+  const cases = join(dir, 'samples.json');
+  // Probe the public calls separately: input and output share the budget.
+  async function profile(name, samples, linearBy) {
+    await writeFile(cases, JSON.stringify(samples));
+    const calls = await profileInvocations(seed, name, cases, undefined, linearBy);
+    for (const { label, fuel, failedPhase, failureCode } of calls.results) {
+      const { input, execution, output } = fuel.phases;
+      const status = failedPhase ? `${failureCode} during ${failedPhase}` : `${fuel.limit - fuel.used} remaining`;
+      console.log(`${name} ${label}: ${input} input + ${execution} execution + ${output} output; depth ${fuel.maxCallDepth}; ${status}`);
+      assert.equal(input + execution + output, fuel.used);
+    }
+    assert.ok(calls.ok, JSON.stringify(calls.scaling ?? calls.results));
+  }
+  const workload = [{ label: 'public input', args: [input] }];
+  await profile('compile', workload);
+  if (locations) {
+    await profile('locate', workload);
+    // Double both ordinary lines and rows that need the full scanner.
+    for (const row of ['  x y\n', 'x; comment\n']) {
+      const samples = [32, 64, 128, 256, 512, 1024].map(n => ({
+        label: `${n} lines of ${row.trim()}`, args: [row.repeat(n)],
+      }));
+      await profile('locate', samples, 'source');
+    }
   }
   const parsed = await measure('arena', arena + expressions, widths.length);
   const laidOut = await measure('layout', layout + rows, heights.length * 2);

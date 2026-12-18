@@ -254,7 +254,9 @@ fixtures. The ordinary CLI remains the reference implementation.
 
 `node bootstrap/measure.mjs` reports each pass's fuel independently. The
 examples measure internal work; the exported functions also pay for boundary
-validation in the checked build. The probes isolate expression width and
+validation in the checked build. The public `compile` and `locate` probes
+report input, execution and output fuel separately. Two doubling series test
+`locate` on ordinary and commented lines. Other probes isolate expression width and
 layout height from scanning. See the [field notes](FINDINGS.md) for the
 costs of immutable appends, balanced joins and the two-pass parser. The
 probes enforce linear copy and fuel ceilings for the measured widths and

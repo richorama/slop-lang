@@ -191,14 +191,23 @@ record Index
 
 defn locate-line [index: Index, text: String] -> Index ! pure
   body
-    let s = fold step (start true) (segments text)
-      let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
-        let end = fold advance begin s.words
-          let next = + index.next (+ 1 (string-utf8-length text))
-            if = s.quoted ""
+    let next = + index.next (+ 1 (string-utf8-length text))
+      cond
+        case = text ""
+          Index :next next :tokens []
+        ; A lone delimiter also has one segment. Keep it on the full path.
+        case and (> (string-length text) 1) (= (length (string-segments text "\";<>\r")) 1)
+          let begin = Cursor :byte index.next :column 1 :tokens []
+            let end = fold advance begin (segments text)
               Index :next next :tokens end.tokens
-              let bad = mark end s.quoted "E_STRING"
-                Index :next next :tokens bad.tokens
+        else
+          let s = fold step (start true) (segments text)
+            let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
+              let end = fold advance begin s.words
+                if = s.quoted ""
+                  Index :next next :tokens end.tokens
+                  let bad = mark end s.quoted "E_STRING"
+                    Index :next next :tokens bad.tokens
 
 defn row-tokens [index: Index] -> Vec<Token> ! pure
   body

@@ -517,3 +517,34 @@ in the full self-hosting corpus. The full trace occupied 62,073 bytes versus
 when investigating. Matching the assertion body catches changes such as
 shrinking an inline fixture; it cannot detect changes in an input builder
 called by that assertion. Keep input builders stable when benchmarking.
+
+### Finding 22: measure the exported call, then remove redundant work
+
+At `c6377fe` the internal `locate` assertion on the 17,431-byte seed used
+957,059 ticks. The public call only had **5,065 ticks left**. The first
+profile separated the shared budget into three phases:
+
+| `locate` via the checked facade | Input | Execution | Output | Total | Copied slots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original scanner and seed | 17,423 | 957,053 | 20,459 | 994,935 | 61,484 |
+| Revised scanner, original seed | 17,423 | 863,370 | 20,459 | 901,252 | 51,616 |
+| Revised scanner, revised seed | 17,877 | 880,202 | 20,888 | 918,967 | 52,536 |
+
+The hottest original location was the `vec-push` in `emit`. On ordinary
+lines we were rebuilding the segments, including spaces, before walking
+them again to track locations. Fold `advance` over the segments directly
+unless quotes, comments, angle brackets or CR need special handling. The
+first attempt added overhead to blank lines; returning an empty row directly
+cut the 1,400-row assertion from 108,333 to 35,403 ticks. A one-character
+delimiter *also* produces a single segment. A lone `"` must still report
+`E_STRING`; the differential scanner test now checks that case explicitly.
+
+The tradeoff: the revised seed is 17,885 bytes. Its public `compile` call
+now takes 966,042 ticks (previously 943,283), making it the tighter budget.
+`node bootstrap/measure.mjs` now checks both public calls and doubles two
+separate line patterns from 32 to 1,024 rows. To repeat the fixed-input
+comparison, save `git show c6377fe:bootstrap/seed.slop` to a file and pass
+its path to the script. This is evidence for those shapes, not for arbitrarily
+wide lines. The extra delimiter scan allocates a vector to answer a Boolean
+question. Before adding a `string-contains-any` primitive, measure other
+callers that need this query and check the cost on delimiter-heavy inputs.

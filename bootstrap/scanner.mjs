@@ -62,6 +62,8 @@ export async function checkScanner({ tokenize, locate, checkedLocate }) {
     '  "é é 界 🌍"    next ; café',
     String.raw`    [";🌍<>", "a\"b", "\\", "\u003e"] ; trailing comment`,
   ].join('\r\n'));
+  await compare('ordinary', '  x y   (z)\n;\n<\n>\n\n   \n  x  \n');
+  await compare('lone-quote', '"\n  next', ['E_STRING']);
   await compare('numbers', '  01 -02 3oops -4oops 0 -0 42 ; ignored 01', Array(4).fill('E_SYNTAX'));
   await compare('layout', '\t  name\t: :key ; ignored\t', ['E_LAYOUT', 'E_LAYOUT', 'E_SYNTAX']);
   await compare('recover', '  "🌍"  "a;\\"\r\n  next\n  "open', ['E_STRING', 'E_STRING']);
