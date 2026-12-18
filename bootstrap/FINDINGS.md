@@ -548,3 +548,40 @@ its path to the script. This is evidence for those shapes, not for arbitrarily
 wide lines. The extra delimiter scan allocates a vector to answer a Boolean
 question. Before adding a `string-contains-any` primitive, measure other
 callers that need this query and check the cost on delimiter-heavy inputs.
+
+### Finding 23: double the width, not just the height
+
+At `f6b665b`, `locate` passed both line-count series. Doubling a **single
+line** instead exposed two separate growing prefixes. On plain text,
+`scaling.points[].growth` identified the `vec-push` in `mark` at line 179
+(the token cursor). For repeated quoted words the largest excess came
+from `emit` at line 45, earlier in the scanner. Neither was a whole-body
+identity fold, so the tool correctly offered no replacement expression.
+
+| `locate` on one line, 256 repeats including the trailing space | Execution ticks, before → after | Slots copied, before → after |
+| --- | ---: | ---: |
+| `x ` | 77,270 → 46,196 | 32,640 → 0 |
+| `x "hello" ` | 824,178 → 168,074 | 654,592 → 1,024 |
+
+The first fix made each token carry the next byte and column positions.
+`vec-scan` now produces one position per piece. Spaces advance the cursor
+before `filter` removes them. This alone left the quoted case at **523,776
+copies**. The second fix makes each scanner step emit only its own chunk,
+then uses `vec-flatten` once. It also shares the simple-line path with
+`tokenize`. The differential oracle checks tokens, ranges and indentation
+on both wide inputs. `node bootstrap/measure.mjs` checks execution growth
+and a copy ceiling from 16 through 256 repeats.
+
+**Costs move in both directions.** With the same 17,885-byte input from
+`git show f6b665b:bootstrap/seed.slop`, public `compile` went from 966,042
+to 956,112 ticks. Public `locate` went **up** from 918,967 to 950,064 ticks
+(+3.4%), while copies fell from 52,536 to 4,774. On the new 18,056-byte
+seed the calls use 957,203 and 954,600 ticks respectively. No budget was
+raised. Copies count moved vector slots, not allocation or peak memory.
+
+**Design lesson:** profile multiple shapes before adding a new primitive.
+The existing scan and flatten operations removed both growing vectors, but
+`vec-scan` retains intermediate states, including partial strings. A single
+quoted literal containing many separators still builds a growing string via
+`string-append`. Test that shape independently before claiming linear cost
+for the scanner or choosing between a string builder and a streaming scan.

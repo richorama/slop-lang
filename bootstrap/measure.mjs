@@ -114,6 +114,7 @@ try {
       assert.equal(input + execution + output, fuel.used);
     }
     assert.ok(calls.ok, JSON.stringify(calls.scaling ?? calls.results));
+    return calls.scaling;
   }
   const workload = [{ label: 'public input', args: [input] }];
   await profile('compile', workload);
@@ -125,6 +126,17 @@ try {
         label: `${n} lines of ${row.trim()}`, args: [row.repeat(n)],
       }));
       await profile('locate', samples, 'source');
+    }
+    // Row count alone missed both quadratic appends in the seed scanner.
+    // Exercise the plain and quoted paths on a single increasingly wide line.
+    for (const piece of ['x ', 'x "hello" ']) {
+      const samples = [16, 32, 64, 128, 256].map(n => ({
+        label: `${n} repeats of ${piece.trim()}`, args: [piece.repeat(n)],
+      }));
+      const { points } = await profile('locate', samples, 'source');
+      for (const point of points) {
+        assert.ok(point.vectorCopies <= point.size, `scanner copy regression at ${point.label}`);
+      }
     }
   }
   const parsed = await measure('arena', arena + expressions, widths.length);

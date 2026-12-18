@@ -27,7 +27,7 @@ function compile(compiler, sources) {
 // self-host reports the affected module without emitting even earlier files.
 async function negativeChecks(dir, compiler, sources, modules) {
   const edits = {
-    seed: ['+ c.byte (string-utf8-length raw)', '+ c.byte raw'],
+    seed: ['+ c.end-byte (string-utf8-length raw)', '+ c.end-byte raw'],
     layout: [':parent (parent ids)', ':parent false'],
     arena: ['resume d.id [d, wrapper]', 'resume d.id [d, true]'],
     forms: ['inline pieces.tail', 'inline pieces.missing'],

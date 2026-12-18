@@ -240,7 +240,7 @@ fixtures. The ordinary CLI remains the reference implementation.
   two `match` shapes `Some name` then `None` on `at` or `div`, and
   `Ok name` then `Err name` on a `Result`. No general pattern
   compiler. The parser consumes blocks by expected child count, not layout
-  validation. Scanning folds over delimiter-preserving segments; dense token
+  validation. Scanning tracks positions over delimiter-preserving segments; dense token
   lists and deeply nested expressions still have finite budgets.
 - `Int` as JS bigint, `Bool`, JSON strings, scalar equality, arithmetic
   (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-segments`, `string-join`,
@@ -255,8 +255,9 @@ fixtures. The ordinary CLI remains the reference implementation.
 `node bootstrap/measure.mjs` reports each pass's fuel independently. The
 examples measure internal work; the exported functions also pay for boundary
 validation in the checked build. The public `compile` and `locate` probes
-report input, execution and output fuel separately. Two doubling series test
-`locate` on ordinary and commented lines. Other probes isolate expression width and
+report input, execution and output fuel separately. Four doubling series test
+`locate`: increasing the number of ordinary or commented lines, and increasing
+the width of one plain or quoted line. Other probes isolate expression width and
 layout height from scanning. See the [field notes](FINDINGS.md) for the
 costs of immutable appends, balanced joins and the two-pass parser. The
 probes enforce linear copy and fuel ceilings for the measured widths and

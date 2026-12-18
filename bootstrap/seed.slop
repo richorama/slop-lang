@@ -33,59 +33,73 @@ defn cat [pieces: Vec<String>] -> String ! pure
 ; Preserve quoted spelling, including escapes. Only unquoted semicolons
 ; start comments. The compiler consumes source text, not a host token stream.
 record Scan
-  keep: Bool
-  indent: Int
   words: Vec<String>
   quoted: String
   escaped: Bool
   done: Bool
 
-defn emit [s: Scan, token: String] -> Scan ! pure
+defn emit [words: Vec<String>] -> Scan ! pure
   body
-    Scan :keep s.keep :indent s.indent :words (vec-push s.words token) :quoted "" :escaped false :done false
+    Scan :words words :quoted "" :escaped false :done false
 
 defn step [s: Scan, piece: String] -> Scan ! pure
   body
     cond
       case s.done
         s
-      case and (= piece " ") (= s.quoted "")
-        if = (length s.words) 0
-          Scan :keep s.keep :indent (+ s.indent 1) :words s.words :quoted "" :escaped false :done false
-          if s.keep
-            emit s piece
-            s
       case = piece "\r"
-        s
+        if = s.quoted ""
+          emit []
+          s
       case != s.quoted ""
         let text = string-append s.quoted piece
           if and (not s.escaped) (= piece "\"")
-            emit s text
+            emit [text]
             let esc = and (not s.escaped) (= piece "\\")
-              Scan :keep s.keep :indent s.indent :words s.words :quoted text :escaped esc :done false
+              Scan :words [] :quoted text :escaped esc :done false
       case = piece "\""
-        Scan :keep s.keep :indent s.indent :words s.words :quoted piece :escaped false :done false
+        Scan :words [] :quoted piece :escaped false :done false
       case = piece ";"
-        Scan :keep s.keep :indent s.indent :words s.words :quoted "" :escaped false :done true
+        Scan :words [] :quoted "" :escaped false :done true
       ; Split type arguments, but not comparisons or the result arrow.
       case or (= (string-length piece) 1) (= piece "->") (= piece "<=") (= piece ">=")
-        emit s piece
+        emit [piece]
       else
-        let words = vec-concat s.words (string-segments piece "<>")
-          Scan :keep s.keep :indent s.indent :words words :quoted "" :escaped false :done false
+        emit (string-segments piece "<>")
 
 defn segments [text: String] -> Vec<String> ! pure
   body
     string-segments text " \t\r()[],;\"\\"
 
-defn start [keep: Bool] -> Scan ! pure
+defn chunk [s: Scan] -> Vec<String> ! pure
   body
-    Scan :keep keep :indent 0 :words [] :quoted "" :escaped false :done false
+    s.words
+
+; Each step emits just its own words. A lone delimiter also has one
+; segment, so only skip assembly for longer delimiter-free rows.
+defn scan [text: String] -> Scan ! pure
+  body
+    if and (> (string-length text) 1) (= (length (string-segments text "\";<>\r")) 1)
+      emit (segments text)
+      let states = vec-scan step (emit []) (segments text)
+        match at states (- (length states) 1)
+          case Some last
+            Scan :words (vec-flatten (map states chunk)) :quoted last.quoted :escaped false :done last.done
+          case None
+            emit []
+
+defn nonspace [raw: String] -> Bool ! pure
+  body
+    != raw " "
 
 defn tokenize [text: String] -> Line ! pure
   body
-    let end = fold step (start false) (segments text)
-      Line :indent end.indent :words end.words
+    let s = scan text
+      let xs = filter s.words nonspace
+        if = (length xs) 0
+          Line :indent 0 :words []
+          let prefix = word (string-split text (word xs 0)) 0
+            Line :indent (string-length prefix) :words xs
 
 ; Single-character punctuation dominates the scanner's short tokens.
 defn single [ch: String] -> String ! pure
@@ -166,23 +180,36 @@ record Token
   start-column: Int
   end-column: Int
 
-record Cursor
-  byte: Int
-  column: Int
-  tokens: Vec<Token>
-
-defn mark [c: Cursor, raw: String, kind: String] -> Cursor ! pure
+; Each token carries the next position. Keep spaces until their widths
+; have advanced the cursor, then discard them in one pass.
+defn mark [c: Token, raw: String, kind: String] -> Token ! pure
   body
-    let b = + c.byte (string-utf8-length raw)
-      let k = + c.column (string-length raw)
-        let t = Token :kind kind :raw raw :start-byte c.byte :end-byte b :start-column c.column :end-column k
-          Cursor :byte b :column k :tokens (vec-push c.tokens t)
+    let b = + c.end-byte (string-utf8-length raw)
+      let k = + c.end-column (string-length raw)
+        Token :kind kind :raw raw :start-byte c.end-byte :end-byte b :start-column c.end-column :end-column k
 
-defn advance [c: Cursor, raw: String] -> Cursor ! pure
+defn advance [c: Token, raw: String] -> Token ! pure
   body
     if = raw " "
-      Cursor :byte (+ c.byte 1) :column (+ c.column 1) :tokens c.tokens
+      Token :kind "" :raw "" :start-byte 0 :end-byte (+ c.end-byte 1) :start-column 0 :end-column (+ c.end-column 1)
       mark c raw (classify raw)
+
+defn visible [t: Token] -> Bool ! pure
+  body
+    != t.kind ""
+
+defn positions [b: Int, words: Vec<String>, quoted: String] -> Vec<Token> ! pure
+  body
+    let begin = Token :kind "" :raw "" :start-byte b :end-byte b :start-column 1 :end-column 1
+      let all = vec-scan advance begin words
+        let out = filter all visible
+          if = quoted ""
+            out
+            match at all (- (length all) 1)
+              case Some last
+                vec-push out (mark last quoted "E_STRING")
+              case None
+                [(mark begin quoted "E_STRING")]
 
 ; Line numbers are implicit in row order, including blank lines.
 record Index
@@ -192,22 +219,10 @@ record Index
 defn locate-line [index: Index, text: String] -> Index ! pure
   body
     let next = + index.next (+ 1 (string-utf8-length text))
-      cond
-        case = text ""
-          Index :next next :tokens []
-        ; A lone delimiter also has one segment. Keep it on the full path.
-        case and (> (string-length text) 1) (= (length (string-segments text "\";<>\r")) 1)
-          let begin = Cursor :byte index.next :column 1 :tokens []
-            let end = fold advance begin (segments text)
-              Index :next next :tokens end.tokens
-        else
-          let s = fold step (start true) (segments text)
-            let begin = Cursor :byte (+ index.next s.indent) :column (+ 1 s.indent) :tokens []
-              let end = fold advance begin s.words
-                if = s.quoted ""
-                  Index :next next :tokens end.tokens
-                  let bad = mark end s.quoted "E_STRING"
-                    Index :next next :tokens bad.tokens
+      if = text ""
+        Index :next next :tokens []
+        let s = scan text
+          Index :next next :tokens (positions index.next s.words s.quoted)
 
 defn row-tokens [index: Index] -> Vec<Token> ! pure
   body
