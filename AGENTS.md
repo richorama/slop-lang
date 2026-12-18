@@ -169,10 +169,13 @@ Use `--app MODULE.FUNCTION` for package directories. Choose a new output path.
 | Functions | Internal `Fn<[Int], Int>` etc. Pure closures may capture values. `map xs f`, `filter xs predicate` (Bool), `filter-map xs f` (keep each `Some` payload, skip `None`), but `fold f init xs`, accumulator first. `vec-scan f init xs` returns the successive accumulators, excluding `init` (running totals, offsets). No callbacks across the JS boundary. |
 
 Use `filter` or `filter-map` rather than rebuilding a vector with `fold` and
-`vec-push`: each push copies its prefix. For zero or more outputs per item,
+`vec-push`: each push copies its prefix. Selection visits each item once in
+order. For zero or more outputs per item,
 use `vec-flatten (map xs expand)` rather than folding `vec-concat`.
-Use `string-join chunks ""` rather
-than folding `string-append`. Selection visits each item once in order.
+Use `string-join chunks ""` rather than folding `string-append`. If the
+fragments already exist, track the range and join once with
+`string-join (vec-slice chunks first next) ""`. Avoid storing a growing
+prefix in `vec-scan`: it retains every intermediate accumulator.
 Built-ins are not first-class: wrap `int-to-string` in a named function or
 lambda to pass it to `map`. See `examplesDir/alerts.slop` for a complete example.
 

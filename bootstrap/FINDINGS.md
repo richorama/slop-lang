@@ -585,3 +585,43 @@ The existing scan and flatten operations removed both growing vectors, but
 quoted literal containing many separators still builds a growing string via
 `string-append`. Test that shape independently before claiming linear cost
 for the scanner or choosing between a string builder and a streaming scan.
+
+### Finding 24: count the pieces inside one token
+
+The wide-row benchmarks from finding 23 doubled the **number** of literals.
+They missed an expensive case inside a **single** literal. At `0709e04`,
+`step` appended every segment to `s.quoted`. For 256 repeats of `a `,
+that line alone spent 132,867 of 159,850 execution ticks. Replacing spaces
+with letters left the length unchanged but reduced the number of segments.
+
+`node bootstrap/measure.mjs` now holds the two quotes fixed and doubles the
+payload from 64 to 2,048 Unicode scalars. This deliberately isn't
+`--linear source`: repeating the entire argument would repeat the quotes too. At the
+largest size, `locate` measured these **execution ticks** under the default
+budget (`R_FUEL` means the original call did not finish):
+
+| Payload repeated 1,024 times | Before | After (`2813f2e`) |
+| --- | ---: | ---: |
+| `aa` | 16,794 | 12,723 |
+| `a ` | `R_FUEL` | 12,723 |
+| `\"` | `R_FUEL` | 119,163 |
+| `🌍;` | `R_FUEL` | 125,308 |
+
+The first prototype stored indices and joined a `vec-slice` once per
+literal. That fixed growth but made both public self-compilation probes
+exceed one million ticks. The important second change was **where to split**:
+first recognise quotes, escapes, comments and CR; split punctuation and
+angle brackets only outside literals. The scanner now skips most state
+transitions entirely. Differential tests check raw spelling, location and
+recovery, including an unclosed quote before CRLF.
+
+On the same 18,056-byte input (`git show 0709e04:bootstrap/seed.slop`),
+public `compile` fell from 957,203 to 759,055 ticks and `locate` from
+954,600 to 757,064. The tradeoff is more vector slots copied: 6,725 → 7,646
+and 4,807 → 5,728 respectively. On the new 18,864-byte seed, both calls
+still have over 210,000 ticks left. These are work counts, not timings.
+
+**Design decision:** no new string builder for this case. When the fragments
+already exist, keep their boundaries and join once. A useful tooling extension
+would be to express a fixed prefix and suffix around a doubling payload;
+currently the benchmark checks those ratios explicitly.

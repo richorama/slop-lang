@@ -257,7 +257,9 @@ examples measure internal work; the exported functions also pay for boundary
 validation in the checked build. The public `compile` and `locate` probes
 report input, execution and output fuel separately. Four doubling series test
 `locate`: increasing the number of ordinary or commented lines, and increasing
-the width of one plain or quoted line. Other probes isolate expression width and
+the width of one plain or quoted line. Four more probes double the contents
+of a single literal while holding its quotes fixed (plain, spaced, escaped
+and Unicode payloads). Other probes isolate expression width and
 layout height from scanning. See the [field notes](FINDINGS.md) for the
 costs of immutable appends, balanced joins and the two-pass parser. The
 probes enforce linear copy and fuel ceilings for the measured widths and
