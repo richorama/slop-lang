@@ -2,7 +2,7 @@
 
 **Design review, not a new language version.** The [field notes](../bootstrap/FINDINGS.md)
 record experiments as they happened. This document turns that evidence into
-priorities. Only the features under “Keep” and the copy counter are implemented.
+priorities. The copy counter and batch operations in section 1 are implemented.
 
 The most useful question is not “what syntax would make a parser shorter?”
 It is “what should an agent be able to get right on the first try?” Two
@@ -46,13 +46,16 @@ one final call node copies another N. Total: **N²**, even without recursion.
 This is why a stack-safe fold alone is not the fix. The counter measures
 logical slot copies, not bytes, retained memory or elapsed time.
 
-**Proposal:** prototype a general `vec-flatten` operation on `Vec<Vec<T>>`
-returning `Vec<T>`. Preserve order, accept empty chunks, flatten exactly one
-level and never mutate inputs. Check the combined size before allocating;
-charge for every chunk visited, including empty ones, and every slot in the
-result. Compare with balanced joins and a left fold on the same inputs.
-Start with completed groups of continued lines and batches of application
-rows. An agent should not need to implement divide-and-conquer to join them.
+**Implemented:** `vec-flatten` joins `Vec<Vec<T>>` in order. `vec-slice`
+selects a clamped half-open range. Layout now uses `vec-flatten (vec-slice
+rows first next)` in place of a recursive balanced join. At 2,048 continued
+lines the same assertion fell from 434,810 ticks and 26,652 copies to
+328,233 ticks and 8,198 copies. This includes constructing the fixture.
+
+`npm run bench:builders` also compares transaction pages. With 2,048 pages
+alternating empty and two IDs, a left fold ran out of fuel, a balanced join
+used 120,815 ticks and 22,528 copies, and `vec-flatten` used 20,486 ticks and
+2,048 copies. Each complete run checks the entire ordered result.
 
 **Important limitation:** flattening fixes an output made of finished chunks.
 It does not fix the two growing tables above. Test a second approach there:

@@ -87,7 +87,7 @@ export const PRIMITIVES = [
   "+", "-", "*", "div", "rem", "<", "<=", ">", ">=", "=", "!=", "not", "and", "or",
   "int-abs", "int-min", "int-max", "int-sqrt", "int-to-string",
   "string-length", "string-utf8-length", "string-append", "string-join", "string-split", "string-segments",
-  "length", "at", "vec-push", "vec-concat", "map", "filter", "filter-map", "fold", "vec-scan",
+  "length", "at", "vec-push", "vec-concat", "vec-flatten", "vec-slice", "map", "filter", "filter-map", "fold", "vec-scan",
 ] as const;
 export type PrimitiveOp = typeof PRIMITIVES[number];
 

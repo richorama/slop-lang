@@ -657,3 +657,26 @@ defn positions [items: Vec<String>] -> Vec<Int> ! pure
   t.after(tight.cleanup);
   await assert.rejects(tight.slop.positions(Array(10).fill("a")), { code: "R_FUEL" });
 });
+
+test("batch operations preserve inputs, clamp bounds and preflight combined size", async t => {
+  const mod = await compileAndLoad(`module batches
+export collect
+
+defn collect [xs: Vec<Vec<Int>>, first: Int, next: Int] -> Vec<Int> ! pure
+  id "018f0000-0000-7000-8000-000000000999"
+  body
+    vec-flatten (vec-slice xs first next)
+`, { ...DEFAULT_PROFILE, maxVectorLength: 4 });
+  t.after(mod.cleanup);
+  const { collect } = mod.slop;
+  const xs = [[1n, 2n], [], [1n, 3n], [4n]];
+  const big = 1n << 300n;
+  assert.deepEqual(await collect([], 0n, 0n), []);
+  assert.deepEqual(await collect(xs, -big, 3n), [1n, 2n, 1n, 3n]);
+  assert.deepEqual(await collect(xs, 1n, big), [1n, 3n, 4n]);
+  for (const [a, b] of [[big, big], [2n, 1n], [-9n, -1n], [1n, 2n]]) {
+    assert.deepEqual(await collect(xs, a, b), []);
+  }
+  await assert.rejects(collect(xs, 0n, 4n), { code: "R_SIZE" });
+  assert.deepEqual(xs, [[1n, 2n], [], [1n, 3n], [4n]]);
+});

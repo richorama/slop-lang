@@ -436,3 +436,28 @@ example "nested vectors count slots not payloads"
   assert.equal(JSON.parse(json.stdout).results[0].fuel.vectorCopies, 6);
   assert.match((await runCli(["test", file, "--fuel"])).stdout, /6 vector slots copied/);
 });
+
+test("flatten charges for empty batches and counts only completed copies", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "slop-batches-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "batches.slop");
+  await fs.writeFile(file, `module batches
+example "three chunks"
+  let xs = vec-slice [[1, 2], [], [3, 4]] 0 3
+    = (length (vec-flatten xs)) 4
+`);
+  const normal = await runExamples(file, DEFAULT_PROFILE, true);
+  assert.ok(normal.ok);
+  const fuel = normal.results[0]!.fuel!;
+  assert.equal(fuel.vectorCopies, 3 + 4);
+  const join = fuel.hotspots.find(h => h.line === 4 && h.vectorCopies === 4)!;
+  assert.equal(join.ticks, 3 + 1 + 4);
+  const small = await runExamples(file, { ...DEFAULT_PROFILE, maxVectorLength: 3 }, true);
+  const failed = small.results[0]!;
+  assert.equal(failed.failureCode, "R_SIZE");
+  assert.equal(failed.fuel!.vectorCopies, 3);
+  const tight = await runExamples(file, { ...DEFAULT_PROFILE, maxFuel: failed.fuel!.used }, true);
+  assert.equal(tight.results[0]!.failureCode, "R_FUEL");
+  assert.equal(tight.results[0]!.fuel!.denied?.ticks, 5);
+  assert.equal(tight.results[0]!.fuel!.vectorCopies, 3);
+});

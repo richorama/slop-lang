@@ -161,7 +161,7 @@ Use `--app MODULE.FUNCTION` for package directories. Choose a new output path.
 | `Int` | Signed integers, bounded by runtime limits. Binary `+ - *`, unary `-`, comparisons `< <= > >=`. `div a b` and `rem a b` return `Option<Int>`; quotient truncates toward zero, zero divisor gives `None`. `int-abs x`, `int-min a b`, `int-max a b`. `int-sqrt n` returns `Some` of the floor root or `None` for negatives. No floats, `/` or `%`. |
 | `Bool` | `true`, `false`, unary `not`, short-circuit `and`/`or` (at least two operands). `=` and `!=` compare like-typed data, not functions. |
 | `String`, `Unit` | JSON-style double quotes. `string-append a b`, `string-length s` counts Unicode scalars, `string-utf8-length s` counts UTF-8 bytes. `unit` is the Unit literal. `int-to-string n` formats signed decimal. `string-join parts sep` takes `Vec<String>` then `String`. `string-split s sep` splits on a literal separator and keeps empty fields; `string-split s ""` returns Unicode scalars as `Vec<String>`. `string-segments s cuts` keeps each delimiter scalar in `cuts` as its own element alongside nonempty runs, e.g. `"ab,,c"` with `","` → `["ab", ",", ",", "c"]`. No interpolation. |
-| `Vec<T>` | Homogeneous `[1, 2]`; `length xs`, `at xs i` (zero-based, returns `Option<T>`), `vec-push xs x`, `vec-concat xs ys`. Operations produce new values. |
+| `Vec<T>` | Homogeneous `[1, 2]`; `length xs`, `at xs i` (zero-based, returns `Option<T>`), `vec-push xs x`, `vec-concat xs ys`. `vec-slice xs first next` copies the half-open range, clamped to valid indices (negative bounds start at zero). `vec-flatten batches` joins one level in order, e.g. `[[1], [], [2]]` → `[1, 2]`. Operations produce new values. |
 | `Option<T>` | `Some x` or `None`. Use `case Some x` and `case None`. No null. |
 | `Result<T, E>` | `Ok value` or `Err reason`. Match both. Expected failures are values, not exceptions. |
 | Records | Nominal, immutable. Supply all fields exactly once: `Order :people 3 :member false`. Read `order.people` or `field order :people`. Copy with `with order :member true`. No recursive data types. |
@@ -169,14 +169,16 @@ Use `--app MODULE.FUNCTION` for package directories. Choose a new output path.
 | Functions | Internal `Fn<[Int], Int>` etc. Pure closures may capture values. `map xs f`, `filter xs predicate` (Bool), `filter-map xs f` (keep each `Some` payload, skip `None`), but `fold f init xs`, accumulator first. `vec-scan f init xs` returns the successive accumulators, excluding `init` (running totals, offsets). No callbacks across the JS boundary. |
 
 Use `filter` or `filter-map` rather than rebuilding a vector with `fold` and
-`vec-push`: each push copies its prefix. Use `string-join chunks ""` rather
+`vec-push`: each push copies its prefix. For zero or more outputs per item,
+use `vec-flatten (map xs expand)` rather than folding `vec-concat`.
+Use `string-join chunks ""` rather
 than folding `string-append`. Selection visits each item once in order.
 Built-ins are not first-class: wrap `int-to-string` in a named function or
 lambda to pass it to `map`. See `examplesDir/alerts.slop` for a complete example.
 
 `slop test FILE --fuel --json` adds `results[].fuel` with `used`, `limit`,
 `maxVectorLength`, `maxStringScalars` and `hotspots` (locations and ticks).
-`vectorCopies` counts slots copied by `vec-push` and `vec-concat` in total
+`vectorCopies` counts slots copied by `vec-push`, `vec-concat`, `vec-slice` and `vec-flatten` in total
 and at each reported hotspot. Compare two input sizes: doubling the input
 but quadrupling copies suggests repeated prefix copying.
 On `R_FUEL`, `denied` gives the first unaffordable charge, not the total

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New reserved primitives `vec-flatten batches` (join one level in order)
+  and `vec-slice xs first next` (clamped, end-exclusive range). Rename
+  conflicting bindings. Both report copied slots in `test --fuel`.
+
 - New reserved primitive `vec-scan f init xs` collects each updated accumulator
   without repeatedly copying a growing vector. Like `fold`, not for contracts.
 - New reserved primitive `string-utf8-length text` counts encoded bytes,

@@ -2239,9 +2239,12 @@ export function checkModule(
         const el = ctx.unifier.fresh();
         return checkFixed([{ kind: "Vec", element: el }, el], { kind: "Vec", element: el });
       }
+      case "vec-flatten":
+      case "vec-slice":
       case "vec-concat": {
-        const el = ctx.unifier.fresh();
-        const v: InfType = { kind: "Vec", element: el };
+        const v: InfType = { kind: "Vec", element: ctx.unifier.fresh() };
+        if (op === "vec-flatten") return checkFixed([{ kind: "Vec", element: v }], v);
+        if (op === "vec-slice") return checkFixed([v, T_INT, T_INT], v);
         return checkFixed([v, v], v);
       }
       case "map":

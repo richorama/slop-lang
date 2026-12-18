@@ -468,3 +468,20 @@ defn f [xs: Vec<Int>] -> Int ! pure
     length xs
 `).includes("E_CONTRACT_FORM"));
 });
+
+test("flatten removes exactly one level and slice takes two integer bounds", () => {
+  for (const [expr, code] of [
+    ["vec-flatten [1]", "E_TYPE"], ["vec-flatten [[1], [false]]", "E_TYPE"],
+    ["vec-flatten [[1]] [[2]]", "E_ARITY"], ["vec-slice [1] 0", "E_ARITY"],
+    ["vec-slice [1] true 1", "E_TYPE"], ["vec-slice false 0 1", "E_TYPE"],
+  ] as const) {
+    assert.ok(errorCodes(`module batches\nexample "bad"\n  = (length (${expr})) 1\n`).includes(code), expr);
+  }
+  assert.deepEqual(errorCodes(`module batches
+defn empty [] -> Vec<Int> ! pure
+  body
+    vec-flatten []
+example "nested"
+  = (vec-flatten [[[1]], [], [[2]]]) [[1], [2]]
+`), []);
+});

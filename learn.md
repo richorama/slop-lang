@@ -146,6 +146,11 @@ example "anonymous function"
       fn [price: Int] -> Int ! pure
         + price 1
 
+; Take two pages and join their items without a loop of appends.
+example "prices on the first two pages"
+  let pages = [[200, 301], [99], []]
+    = (vec-flatten (vec-slice pages 0 2)) [200, 301, 99]
+
 ; Produce one text value without repeatedly copying a growing prefix.
 example "list nonzero prices"
   let labels =

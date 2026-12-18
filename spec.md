@@ -280,6 +280,12 @@ Vectors use `[1, 2, 3]`; an empty vector needs an expected element type.
 `vec-push items item` returns a new `Vec<T>` with `item` appended, and
 `vec-concat left right` returns a new `Vec<T>` joining both vectors in order;
 both enforce the configured vector length limit without mutating their inputs.
+`vec-slice xs first next` has scheme `Vec<T>, Int, Int -> Vec<T>`. It copies
+indices in the half-open range `[first, next)`, intersected with valid indices.
+Negative bounds do not count from the end; reversed bounds give `[]`.
+`vec-flatten chunks` has scheme `Vec<Vec<T>> -> Vec<T>`. It joins exactly one
+level, preserving order and duplicates: `vec-flatten [[1], [], [2, 2]]` gives
+`[1, 2, 2]`. Empty input gives `[]`. Neither operation mutates its inputs.
 `map` and `fold` are built-ins accepting pure function values. Their type schemes
 are `Vec<T>, Fn<[T], U> -> Vec<U>` and
 `Fn<[A, T], A>, A, Vec<T> -> A`, respectively; `fold` visits left to right.
@@ -472,7 +478,8 @@ binders to types and `K` maps each capability parameter binder to its
 `ε`. A capability is not an expression value: its binder is usable only in
 the capability argument slot of a statically resolved named/adapter call.
 Types are exact monotypes; user declarations are not polymorphic. Built-in
-`map`, `filter`, `filter-map`, `fold`, `vec-scan`, `length`, `at`, `vec-push` and `vec-concat` schemes instantiate
+`map`, `filter`, `filter-map`, `fold`, `vec-scan`, `length`, `at`, `vec-push`, `vec-concat`,
+`vec-flatten` and `vec-slice` schemes instantiate
 fresh type variables independently at each call. No generalisation occurs for
 locals. Inference is bidirectional: function
 signatures, annotations and known branch/constructor types provide expected
@@ -984,9 +991,11 @@ for `rem` it is `min(left bits, right bits)`; comparisons have no result-bit
 term. The bit-work charge is
 `ceil(max(input-bit-lengths, conservative-result-bit-bound) / 64)` for linear
 integer primitives and `ceil(left-bit-length * right-bit-length / 4096)` for
-multiplication, `div` and `rem`. `vec-push` and `vec-concat` preflight the
-resulting length against the vector length limit and charge one tick per copied
-element; `string-length` charges one tick when internal strings cache their
+multiplication, `div` and `rem`. `vec-push`, `vec-concat`, `vec-slice` and
+`vec-flatten` preflight the resulting length against the vector length limit
+and charge 1 + output length before allocating. `vec-flatten` first charges
+the number of chunks, including empty chunks, to compute the total length.
+`string-length` charges one tick when internal strings cache their
 Unicode scalar count (otherwise one tick per scalar). `string-utf8-length`
 charges 1 + input scalar count. `string-segments` charges 1 + scalar counts
 of both arguments + number of emitted elements. `string-split` charges the
@@ -1399,7 +1408,7 @@ Names/operators are atoms.
 Lists use one ASCII space between items; canonical strings follow RFC 8785
 escaping, and no comments or line breaks occur inside a serialized node.
 `primitive` names the closed built-in operator/function set (including `div`,
-`rem`, `map`, `filter`, `filter-map`, `fold`, `vec-scan`, `at`, `vec-push`, `vec-concat` and string operations); it
+`rem`, `map`, `filter`, `filter-map`, `fold`, `vec-scan`, `at`, `vec-push`, `vec-concat`, `vec-flatten`, `vec-slice` and string operations); it
 is not a user binding. `call` always means application of a named function,
 primitive or `Fn` value; `op-call` always means a direct adapter operation call
 with its explicit `(cap name)` handle; `ref` names a resolved lexical or module

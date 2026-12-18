@@ -432,3 +432,26 @@ baseline for testing alternatives, not an estimate of JS heap usage.
 
 See the [design review](../design/self-hosting.md) for priorities, acceptance
 criteria and why a flatten operation alone would not solve this case.
+
+### Finding 18: select the rows, then flatten once
+
+`vec-flatten` alone would join *all* rows. Layout knows the start and end
+of a logical line, not a ready-made subvector. A clamped half-open
+`vec-slice` also replaced the recursive prefix builder for dedents.
+The 2,048-continuation probe now copies 8,198 slots: 4,098 to construct
+the input, 2,050 row references and 2,050 token references. The previous
+balanced join copied 26,652 including setup. At 1,024 continuations it's
+4,102 now. No mutation, special parser operations or higher limits.
+
+The non-compiler [transaction benchmark](../bench/builders.mjs) confirms
+one copy per ID even when half the pages are empty. Empty pages still cost
+one tick each. The 2,048-page fold exhausts fuel; flatten takes 20,486 ticks
+including the complete assertion. This is not a wall-clock comparison.
+
+A separate regression: adding the runtime definitions to the seed made
+`locate` run out of fuel during output validation even though its internal
+probe passed at 968,442. A multi-character spelling that segments into just
+one part after handling operators and literals must be a name. Checking that
+before fetching and comparing the first part brought the internal probe to
+950,568 on the revised seed and the public call passed again. Keep testing
+both; the boundary cost is real even when all tokens have already been built.

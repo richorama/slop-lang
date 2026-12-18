@@ -141,7 +141,7 @@ defn runtime [] -> String ! pure
       let tags = "const _None={tag:'None'},_Some=value=>({tag:'Some',value}),_Ok=value=>({tag:'Ok',value}),_Err=error=>({tag:'Err',error}),_unit={tag:'Unit'};"
         let math = "const _div=(a,b)=>b===0n?_None:_Some(a/b),_rem=(a,b)=>b===0n?_None:_Some(a%b),_int$abs=n=>n<0n?-n:n,_int$min=(a,b)=>a<b?a:b,_int$max=(a,b)=>a>b?a:b;"
           let sqrt = "const _int$sqrt=n=>{if(n<0n)return _None;let x=n;while(x>0n){const y=(x+n/x)/2n;if(y>=x)break;x=y;}return _Some(x);};"
-            let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>i<0n||i>=xs.length?_None:_Some(xs[i]),_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
+            let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>i<0n||i>=xs.length?_None:_Some(xs[i]),_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys),_vec$flatten=xs=>xs.flat(),_vec$slice=(xs,i,j)=>xs.slice(i<0n?0:Number(i),j<0n?0:Number(j));"
               let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce((s,x)=>f(s,x),a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
                 let choose = "const _filter$map=(xs,f)=>xs.flatMap(x=>{const r=f(x);return r.tag==='Some'?[r.value]:[];});"
                   let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s),_string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"

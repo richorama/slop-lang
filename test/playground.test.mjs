@@ -62,3 +62,21 @@ test('playground: report bad source, incompatible edits, invalid input and ordin
   const empty = await run(split, split.source, ['1000', '0'], load);
   assert.equal(empty.value.error.tag, 'EmptyTable');
 });
+
+test('playground and CLI agree on one-level flatten and clamped slices', async t => {
+  const source = `module batches
+example "saved inputs"
+  let batches = [[1], [], [2, 2], [3]]
+    let page = vec-slice batches -1 3
+      and (= (vec-flatten page) [1, 2, 2]) (= page [[1], [], [2, 2]]) (= (vec-flatten batches) [1, 2, 2, 3])
+`;
+  const dir = await mkdtemp(join(tmpdir(), 'slop-batches-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'batches.slop');
+  await writeFile(file, source);
+  const { runExamples } = await import('../dist/src/build.js');
+  const cli = await runExamples(file);
+  assert.ok(cli.ok, JSON.stringify(cli.diagnostics));
+  const browser = await run({}, source, [], load);
+  assert.deepEqual(browser.examples, cli.results);
+});

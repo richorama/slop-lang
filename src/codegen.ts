@@ -257,6 +257,7 @@ const runtimeHelpers = {
   "string-segments": "strSegments", "string-length": "strLen",
   "string-utf8-length": "strUtf8Len", "string-append": "strAppend",
   length: "vecLen", at: "vecAt", "vec-push": "vecPush", "vec-concat": "vecConcat",
+  "vec-flatten": "vecFlatten", "vec-slice": "vecSlice",
   map: "vecMap", filter: "vecFilter", "filter-map": "vecFilterMap", fold: "vecFold", "vec-scan": "vecScan",
 } as const;
 

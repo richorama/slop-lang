@@ -138,24 +138,24 @@ defn classify [raw: String] -> String ! pure
         "unit"
       else
         let parts = string-segments raw ".:\"0123456789"
-          let first = word parts 0
-            cond
-              case = first "\""
-                "string"
-              case = first ":"
-                "keyword"
-              case = (length parts) 1
-                "name"
-              case = first "-"
-                integer-kind parts 1
-              case digit first
-                integer-kind parts 0
-              case > (length (string-split raw ":")) 1
-                "annotation"
-              case > (length (string-split raw ".")) 1
-                "qualified_name"
-              else
-                "name"
+          if = (length parts) 1
+            "name"
+            let first = word parts 0
+              cond
+                case = first "\""
+                  "string"
+                case = first ":"
+                  "keyword"
+                case = first "-"
+                  integer-kind parts 1
+                case digit first
+                  integer-kind parts 0
+                case > (length (string-split raw ":")) 1
+                  "annotation"
+                case > (length (string-split raw ".")) 1
+                  "qualified_name"
+                else
+                  "name"
 
 record Token
   id "018f0000-0000-7000-8000-000000000930"
@@ -467,7 +467,7 @@ defn prelude [] -> String ! pure
   body
     let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
-        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_div=(a,b)=>b===0n?undefined:a/b,_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys);"
+        let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_div=(a,b)=>b===0n?undefined:a/b,_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys),_vec$flatten=xs=>xs.flat(),_vec$slice=(xs,i,j)=>xs.slice(i<0n?0:Number(i),j<0n?0:Number(j));"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
             let parts = "const _string$segments=(s,d)=>{const a=[],u=new Set(d);let p='';for(const c of s){if(u.has(c)){if(p)a.push(p);a.push(c);p='';}else p+=c;}if(p)a.push(p);return a;};"
               let bytes = "const _string$utf8$length=s=>BigInt(new TextEncoder().encode(s).length);"

@@ -240,7 +240,7 @@ fixtures. The ordinary CLI remains the reference implementation.
 - `Int` as JS bigint, `Bool`, JSON strings, scalar equality, arithmetic
   (`+`, `-`, `*`), comparisons, boolean operations, `string-split`, `string-segments`, `string-join`,
   `string-append`, `string-length`, `string-utf8-length`, `length`, `at` and `div` in the pattern above,
-  `vec-push`, `vec-concat`, `map`, `filter`, `vec-scan` and `fold` with named functions.
+  `vec-push`, `vec-concat`, `vec-slice`, `vec-flatten`, `map`, `filter`, `vec-scan` and `fold` with named functions.
 - No static checking in the seed itself. It erases types, uses synchronous
   functions, and lacks the regular facade validation, structural equality,
   resource accounting, full diagnostics, package system and tooling. Unsupported

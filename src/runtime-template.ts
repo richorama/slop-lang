@@ -660,6 +660,32 @@ export function vecConcat(budget, a, b, declarationId, location) {
   return out;
 }
 
+// Pay for the outer traversal even if all chunks are empty. Bound and
+// charge the entire output before allocating it; no variadic JS calls.
+export function vecFlatten(budget, chunks, declarationId, location) {
+  chargeFuel(budget, chunks.length, declarationId, location);
+  let len = 0;
+  for (const chunk of chunks) len += chunk.length;
+  preflightVecLen(budget, len, declarationId, location);
+  const out = new Array(len);
+  let i = 0;
+  for (const chunk of chunks) {
+    for (const item of chunk) out[i++] = item;
+  }
+  budget.trace?.copied(location, len);
+  return out;
+}
+
+export function vecSlice(budget, v, first, next, declarationId, location) {
+  // Clamp before narrowing arbitrary-precision indices to JS numbers.
+  const clamp = i => i <= 0n ? 0 : i >= v.length ? v.length : Number(i);
+  const start = clamp(first), end = clamp(next);
+  preflightVecLen(budget, Math.max(0, end - start), declarationId, location);
+  const out = v.slice(start, end);
+  budget.trace?.copied(location, out.length);
+  return out;
+}
+
 export function vecMap(budget, v, fn, declarationId, location) {
   if (v.length > budget.maxVectorLength) {
     throw new SlopFailure("ResourceFailure", "R_SIZE", declarationId, location, "vector length limit exceeded");

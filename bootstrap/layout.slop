@@ -72,19 +72,6 @@ defn complete [s: Cursor] -> Bool ! pure
   body
     = (+ s.depth.parens s.depth.brackets) 0
 
-; Only a dedent needs a shorter path. Rebuild the retained prefix, bounded
-; by the syntax nesting limit, never by the number of lines in the file.
-defn prefix [ids: Vec<Int>, spaces: Int] -> Vec<Int> ! pure
-  body
-    if < spaces 2
-      []
-      let kept = prefix ids (- spaces 2)
-        match at ids (length kept)
-          case Some id
-            vec-push kept id
-          case None
-            kept
-
 defn path [s: Cursor, spaces: Int] -> Vec<Int> ! pure
   body
     cond
@@ -93,7 +80,11 @@ defn path [s: Cursor, spaces: Int] -> Vec<Int> ! pure
       case = spaces s.line.indent
         s.ancestors
       case < spaces s.line.indent
-        prefix s.ancestors spaces
+        match div spaces 2
+          case Some levels
+            vec-slice s.ancestors 0 levels
+          case None
+            []
       case and (> s.count 0) (= spaces (+ s.line.indent 2))
         vec-push s.ancestors (- s.count 1)
       else
@@ -150,23 +141,11 @@ defn row-at [rows: Vec<Vec<Token>>, i: Int] -> Vec<Token> ! pure
       case None
         []
 
-; Join only completed ranges. Split by row count so no token is copied
-; more than once per level and recursion depth is logarithmic.
-defn join-rows [rows: Vec<Vec<Token>>, first: Int, next: Int] -> Vec<Token> ! pure
-  body
-    if = next (+ first 1)
-      row-at rows first
-      match div (+ first next) 2
-        case Some mid
-          vec-concat (join-rows rows first mid) (join-rows rows mid next)
-        case None
-          []
-
 defn logical [s: Cursor] -> Line ! pure
   body
     if = s.next (+ s.first 1)
       s.line
-      let tokens = join-rows s.rows s.first s.next
+      let tokens = vec-flatten (vec-slice s.rows s.first s.next)
         Line :parent s.line.parent :indent s.line.indent :continued true :tokens tokens
 
 defn finish [states: Vec<Cursor>, last: Cursor] -> Layout ! pure
@@ -205,3 +184,8 @@ example "blank rows do not become parents"
 example "an indented first line is not a root"
   let bad = Token :kind "name" :raw "x" :start-byte 2 :end-byte 3 :start-column 3 :end-column 4
     = (layout [[bad]]) (Layout :lines [] :error "E_LAYOUT" :start-byte 2 :end-byte 3)
+
+example "completed batches preserve the original rows"
+  let rows = [[1, 2], [], [3], [4]]
+    let page = vec-slice rows -4 3
+      and (= (vec-flatten page) [1, 2, 3]) (= (vec-slice rows 3 1) []) (= (vec-flatten rows) [1, 2, 3, 4])

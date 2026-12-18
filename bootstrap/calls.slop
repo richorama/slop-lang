@@ -171,6 +171,10 @@ defn special [s: Scope, op: String, args: Vec<String>] -> String ! pure
                 builtin args ["Vec<?>"] "Int"
               case = op "at"
                 builtin args ["Vec<?>", "Int"] (unary "Option" (param a 0))
+              case = op "vec-flatten"
+                builtin args ["Vec<Vec<?>>"] (param (merge a "Vec<Vec<?>>") 0)
+              case = op "vec-slice"
+                builtin args ["Vec<?>", "Int", "Int"] a
               case = op "vec-concat"
                 builtin args ["Vec<?>", "Vec<?>"] (merge a b)
               case = op "vec-push"
