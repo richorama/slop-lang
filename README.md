@@ -1,19 +1,28 @@
 # slop-lang
 
-**You fixed the bug. What else changed?**
+**Your AI agent writes code faster than you can review it.**
 
-A one-line fix can quietly break something that worked yesterday. If nobody
-wrote a test for that case, your whole test suite can still pass.
+You ask for one change. Now you’re reading a patch, tracing its callers and
+writing extra tests to answer one question: *did it change anything else?*
 
-Slop is a programming language that helps you catch those regressions before
-you merge. It generates test inputs and runs them through both the old and
-new versions of your function.
+Slop is a programming language built for AI agents to make tightly scoped
+changes to existing software. It turns **“don’t change anything else”**
+from a line in your prompt into an executable contract.
 
-Suppose you’re fixing how a function handles an empty list. You can tell Slop
-that **every non-empty list should still give the same result**. If Slop finds
-one that doesn’t, it shows you the list and both results.
+- **Give the agent less to read.** Slop pulls together the target function,
+  its types, its callers and the tests the edit could affect.
+- **Give it less to rewrite.** Ask for one expression. Slop’s structural
+  editor can replace a calculation while keeping validation rules intact.
+- **Get evidence back with the patch.** Slop runs both versions on the same
+  inputs. If a result breaks your contract, you get the exact input, both
+  answers and the rule that failed.
 
-[See a before-and-after comparison](#before-and-after-one-refactor-two-diffs) · [Get the CLI](#try-the-developer-preview) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
+**Five versions passed the tests. Only one did the job.** In our first
+[ChangeBench task](changebench/README.md#commerce-001--premium-delivery),
+Slop’s contract review rejected all four incorrect versions and accepted the
+correct one. [See what it missed on the next task.](#what-does-the-evidence-show)
+
+[See a real before and after](#before-and-after-one-refactor-two-diffs) · [Give your agent a task](#give-a-coding-agent-its-first-task) · [Get the CLI](#try-the-developer-preview) · [Learn in Y Minutes](learn.md)
 
 ## Hello, world!
 
@@ -45,26 +54,27 @@ pass: Hello, world!
 
 ## Before and after: one refactor, two diffs
 
-You ask a coding agent to “make this faster without changing the result”.
-How do you check that it did both?
+You ask a coding agent to **“make this faster without changing the result.”**
+In Slop, you can give it a definition of done before it writes a line of code.
 
-**The code diff.** [`collect`](examples/pages.slop) joins pages of results
-into a single list. The old version copies everything collected so far each
-time it appends a page. The new version flattens the pages in one go.
-
-```diff
--    fold append [] pages
-+    vec-flatten pages
-```
-
-**The change contract.** Put the two requirements in
-[`pages.change`](examples/pages.change): return the same values in the same
-order, and do at most twice the work when the input doubles.
+**Your contract.** [`collect`](examples/pages.slop) joins pages of results
+into one list. In [`pages.change`](examples/pages.change), `preserve` requires
+exactly the same values in the same order. The second check sets a budget:
+when the input doubles, the work should at most double.
 
 ```change
 change collect
   preserve
   expect scaling linear by pages
+```
+
+**The agent’s entire job:** return one replacement expression. The original
+copies everything collected so far each time it appends a page. The
+[replacement](examples/pages.expr) flattens all the pages in one go.
+
+```diff
+-    fold append [] pages
++    vec-flatten pages
 ```
 
 **The behaviour diff.** `slop review` checks both versions on the
@@ -78,9 +88,13 @@ Here are the results alongside the execution costs from `slop profile`:
 | 16 pages | Identical | 357 | 51 |
 | 32 pages | Identical | 1,221 | 99 |
 
-The last doubling took the original from 357 to 1,221. The replacement
-went from 51 to 99, just under twice the work. Both requirements pass on
-these inputs. Work is measured in **fuel** (execution ticks), not milliseconds.
+**One expression changed. All four results matched.** At 32 pages the new
+version used 99 execution ticks instead of 1,221. It passed every doubling
+check. That’s evidence for these inputs, not a proof for every list. Slop
+calls these ticks **fuel**; they measure work, not elapsed time.
+
+You can [review and apply](design/review.md) the expression separately.
+If the source changes in the meantime, Slop refuses to apply the stale edit.
 
 [Run this comparison](design/changes.md#check-how-work-grows) · [See a change that fails review](#when-the-output-should-change)
 
@@ -212,13 +226,21 @@ The compiler runs in a browser worker. No code upload or backend. See the
 
 ## Give a coding agent its first task
 
-The [agent specification](AGENTS.md) covers the implemented language, not the
-wider draft. Both CLI names include it. With the CLI on your PATH, ask the
-agent in a new working directory:
+With the [CLI](#try-the-developer-preview) on your PATH, open an empty
+working directory and give your agent this task. The CLI includes the
+[language guide](AGENTS.md), source, contract and sample inputs.
 
-> Run `slop guide` and read the result. Implement my program in `.slop`.
-> Keep I/O in the browser or Node host. Add boundary and rejection examples, run `slop check`
-> and `slop test`, build into a new directory and show me a working invocation.
+> Run `slop guide --json`. Read `guide` and find the files in `examplesDir`.
+> Make `collect` in `pages.slop` meet `pages.change`. Use `slop inspect` and
+> propose just one replacement expression in a new `candidate.expr` here.
+> Run `slop review FILE collect HANDLE candidate.expr SAMPLES --change REQUEST`
+> using the source file, the inspection handle, `pages.json` and `pages.change`.
+> Show me the diff, how many outputs changed and whether the scaling check
+> passed. Don’t edit the source or run `apply`.
+
+Compare the report with the [worked refactor](#before-and-after-one-refactor-two-diffs).
+The structural editor limits what its own `apply` command can change. If you
+need independent approval, keep write access to the original outside the agent.
 
 For agents that read project instructions, `slop guide > AGENTS.md` in a **new**
 project saves a copy. Don't overwrite existing instructions. `slop guide --json`
