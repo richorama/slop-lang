@@ -74,8 +74,9 @@ The compiler runs in a browser worker. No code upload or backend. See the
 
 ## Try the developer preview
 
-Node.js 24, tested on Linux. If you have the CLI archive, run in an empty
-directory alongside the downloaded `.tgz`:
+Download the [0.6.0 CLI archive](https://github.com/richorama/slop-lang/releases/download/v0.6.0/slop-lang-0.6.0.tgz)
+from the [GitHub preview](https://github.com/richorama/slop-lang/releases/tag/v0.6.0), which also includes the source kit and `SHA256SUMS`.
+With Node.js 24 (tested on Linux), run in an empty directory alongside the downloaded `.tgz`:
 
 ```sh
 npm init -y

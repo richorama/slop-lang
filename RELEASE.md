@@ -1,7 +1,9 @@
 # Building a slop-lang developer preview
 
-The preview is a **local release candidate**. No upload, push, tag or registry
-operation is part of the build. `private: true` prevents accidental npm publication.
+[Download the published 0.6.0 developer preview](https://github.com/richorama/slop-lang/releases/tag/v0.6.0).
+To reproduce it, use a clean checkout of tag `v0.6.0` rather than the latest
+`main`. The build below creates **local** archives only. It does not push,
+tag or upload anything. `private: true` prevents accidental npm publication.
 
 ## Release plan and acceptance checks
 
@@ -15,7 +17,6 @@ operation is part of the build. `private: true` prevents accidental npm publicat
 4. **Distribution.** Build the CLI and the source kit from the same inputs.
    Check the source kit in isolation, and test the installed CLI, both aliases
    and generated JS outside the repository.
-
 5. **Editing and self-hosting.** Compare cached and clean checks, exercise
    watch recovery, test both LSP launch forms and check the installed server.
    The suite also compares three compiler generations including the formatter
