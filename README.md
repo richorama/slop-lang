@@ -1,14 +1,91 @@
 # slop-lang
 
-[![Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
+**Catch the changes you didn’t ask for.**
 
-**Specify what an edit must change, and what it must leave alone.**
+Slop is a typed language for business rules that people and coding agents
+maintain together. It runs the old and new code on the same inputs so you can
+see who gets a different price, who gets turned down, and whether that’s what
+you intended.
 
-slop-lang is an experimental typed language for business rules. It compiles
-to JavaScript modules for browsers and Node.js, with TypeScript declarations. A separate `.change`
-file describes how two revisions should behave on the same inputs.
+[Try it in your browser](#try-it-in-your-browser) · [Get the CLI](#try-the-developer-preview) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
 
-[**Open the playground locally**](web/README.md) · [Learn in Y Minutes](learn.md) · [Sample apps](examples/README.md) · [Deploy](#one-build-browser-or-server) · [Compiler reference](design/reference.md) · [Benchmarks](changebench/README.md)
+## Hello, world!
+
+Save this as `hello.slop`:
+
+```slop
+module hello
+
+defn greet [name: String] -> String ! pure
+  body
+    string-join ["Hello, ", name, "!"] ""
+
+example "Hello, world!"
+  = (greet "world") "Hello, world!"
+```
+
+`greet` returns a string. The `example` calls it and checks the result with
+`=`. With `slop` on your PATH, run:
+
+```console
+$ slop test hello.slop
+pass: Hello, world!
+1 passed, 0 failed
+```
+
+## A quick tour: who just got free delivery?
+
+You ask your coding agent to lower the free delivery threshold from £50 to
+£30 **for premium customers only**. It changes `5000` to `3000` in the
+[delivery rule](examples/delivery.slop). Both existing examples pass.
+
+Here’s what changed for two customers with the same basket:
+
+| £30 basket | Before | Agent’s edit | What you asked for |
+| --- | ---: | ---: | ---: |
+| Premium | £4.99 | Free | Free |
+| Standard | £4.99 | **Free** | £4.99 |
+
+### Make the request executable
+
+In Slop, the [change request](examples/premium.change) lives alongside the
+code. `preserve when not premium` says every standard customer should pay
+exactly what they paid before. `ensure` sets the new premium price. Amounts
+are in pence.
+
+```change
+change fee
+  preserve rejection-policy
+  preserve when not premium
+  preserve when < subtotal 3000
+  ensure when and premium (>= subtotal 3000)
+    = after 0
+  ensure <= after before
+```
+
+[`slop compare`](design/changes.md) generates inputs from the request and
+both versions of the code. It finds the £30 standard order even though the
+existing tests only cover £25 and £50. It also catches the opposite mistake:
+leave the code alone and the £30 premium order still costs £4.99 to deliver.
+
+### Give your agent a smaller job
+
+- **Find the right code.** [`slop context`](design/analysis.md) shows the
+  function, its types, its callers and the examples an edit could affect.
+- **Edit the calculation without rewriting the rules.** Slop separates
+  [`reject` from `accept`](design/decisions.md). The [structural editor](design/review.md)
+  can change the fee calculation while keeping the rule against negative
+  subtotals intact.
+- **Check the result in context.** [`slop demo`](#try-the-developer-preview)
+  shows how a correct delivery rule can still give the wrong price when
+  checkout passes the subtotal before discounts. A 1p voucher exposes the bug.
+
+Slop compiles pure functions to JavaScript modules with TypeScript declarations.
+Run [the same rules in a browser or on Node.js](#one-build-browser-or-server).
+This is a developer preview. Generated checks give you concrete examples,
+not a proof of correctness.
+
+[![Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richorama/slop-lang/actions/workflows/ci.yml) · [Sample apps](examples/README.md) · [Compiler reference](design/reference.md) · [Benchmarks](changebench/README.md)
 
 ## Give a coding agent its first task
 
@@ -23,30 +100,6 @@ agent in a new working directory:
 For agents that read project instructions, `slop guide > AGENTS.md` in a **new**
 project saves a copy. Don't overwrite existing instructions. `slop guide --json`
 provides `version`, `guide` and `examplesDir` without needing this checkout.
-
-## Two passing examples. One missing discount.
-
-Delivery costs 499p below £50. The new offer is free delivery from £30 for
-**premium customers only**. Lower the threshold for everyone and the existing
-examples still pass. Leave the code alone and they pass too.
-
-Here's the [request](examples/premium.change) that distinguishes those edits
-from the right one:
-
-```slop
-change fee
-  preserve rejection-policy
-  preserve when not premium
-  preserve when < subtotal 3000
-  ensure when and premium (>= subtotal 3000)
-    = after 0
-  ensure <= after before
-```
-
-`preserve` protects existing behaviour. `ensure` asks for a particular result
-or a relationship between `before` and `after`. The reviewer generates inputs
-from both implementations **and the request**. That puts 3000p on the test
-list even when the old code never mentioned it.
 
 ## Try it in your browser
 

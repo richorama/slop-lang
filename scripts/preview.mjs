@@ -36,14 +36,16 @@ async function buildSource() {
   const suite = run(source, 'npm', 'test');
   console.log(suite.trim().split('\n').slice(-8).join('\n'));
   console.log(run(source, 'npm', 'run', 'changebench'));
-  // Only the installation and demo sections apply to the binary distribution.
+  // Keep installation, demo and the first runnable example in the CLI archive.
   // Trim the disposable copy, never the source archive or the working tree.
   const readme = path.join(source, 'README.md');
   const [quickstart, guide] = (await fs.readFile(readme, 'utf8')).split('## From source');
   assert.ok(quickstart && guide);
   const offline = quickstart.slice(quickstart.indexOf('## Try the developer preview'));
   assert.ok(offline.startsWith('## Try the developer preview'));
-  await fs.writeFile(readme, '# slop-lang\n\n' + pkg.description + '.\n\n' + offline + 'The separate source archive includes the language guides, tests and benchmarks.\n');
+  const hello = quickstart.match(/^## Hello, world!\n[\s\S]*?(?=^## )/m)?.[0];
+  assert.ok(hello);
+  await fs.writeFile(readme, '# slop-lang\n\n' + pkg.description + '.\n\n' + offline + hello + 'The separate source archive includes the language guides, tests and benchmarks.\n');
   run(source, 'npm', 'pack', '--silent', '--pack-destination', artifacts);
 }
 
@@ -62,6 +64,11 @@ async function smokeTest() {
   assert.equal(slop('--version').trim(), pkg.version);
   assert.equal(JSON.parse(run(app, 'node_modules/.bin/slop-lang', '--version', '--json')).version, pkg.version);
   assert.match(slop('--help'), /demo/);
+  const readme = await fs.readFile(path.join(installed, 'README.md'), 'utf8');
+  const greeting = readme.match(/```slop\n(module hello\n[\s\S]*?)```/);
+  assert.ok(greeting);
+  await fs.writeFile(path.join(app, 'hello.slop'), greeting[1]);
+  assert.ok(readme.includes(`$ slop test hello.slop\n${slop('test', 'hello.slop')}`));
   const input = [{ id: 1, method: 'initialize', params: { capabilities: {} } },
     { id: 2, method: 'shutdown' }, { method: 'exit' }].map(message => {
     const json = JSON.stringify({ jsonrpc: '2.0', ...message });
