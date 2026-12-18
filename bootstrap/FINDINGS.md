@@ -625,3 +625,41 @@ still have over 210,000 ticks left. These are work counts, not timings.
 already exist, keep their boundaries and join once. A useful tooling extension
 would be to express a fixed prefix and suffix around a doubling payload;
 currently the benchmark checks those ratios explicitly.
+
+### Finding 25: a formatter can work on gaps instead of strings
+
+The first production CLI tool using Slop for its layout rules is
+[`tools/formatter.slop`](../tools/formatter.slop). The existing parser knows
+whether `<` opens a type or compares two values. It already retains comments
+and token spellings. Instead of parsing again in Slop, the host passes only
+the token **roles** to `plan`. Slop returns one gap width per token. A string
+literal longer than the normal 65,536-scalar runtime limit can pass through
+unchanged because the planner never receives it. The host also reparses the
+result and checks the original token spellings, comments and block structure.
+This is a shared formatter, not a claim that the entire CLI is self-hosted.
+
+**Linear does not mean unbounded.** At `1a8ff27` the planner consumed
+421,902 total ticks for 4,096 `word` roles and 843,790 for 8,192, with zero
+vector slots copied. 16,384 hit `R_FUEL`. An actual 8,192-element vector of
+zeroes on a single source line reproduced it in just 16,420 source bytes.
+Passing the previous role and carrying delimiter depth lets us split at any
+token without treating the batch boundary as a line break. With batches of
+4,096 identical roles, the new planner used 262,207–446,485 ticks across the
+seven roles (synthetic probes, not an upper bound). Use `slop profile
+tools/formatter.slop plan samples.json` with `args` of `[0, 0, 4, "", kinds]`,
+where `kinds` is the repeated string vector. The wide-vector regression
+in `test/format.test.ts` checks the exact result twice, under normal limits.
+
+**Look outside the fuel meter too.** The host was measuring each token's
+columns by rescanning the whole line prefix. The lexer paid that cost twice
+per token and `fmt` parses twice. `LineIndex` now keeps a scalar and UTF-16
+checkpoint every 128 UTF-8 bytes. On this machine a single pass constructing
+16,384 one-byte spans over `"0,".repeat(8192)` took about 673 ms before and
+7 ms after (Node 24, one local observation, not end-to-end timings). The
+regression tests assert exact positions, not wall time. This benefits normal
+compiler diagnostics as well as formatting.
+
+**Design lesson:** keep exact text at the host boundary and pass just enough
+state to resume a pure scan. A future scan operation returning both final
+state and mapped outputs could avoid retaining the entire `Vec<Cursor>`.
+Measure that separately before adding a primitive.

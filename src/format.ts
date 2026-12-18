@@ -72,6 +72,8 @@ function sameLayout(before: ModuleCst, after: ModuleCst): boolean {
   return comments(before.trailingTrivia) === comments(after.trailingTrivia);
 }
 
+// Leave room for a full batch of the costliest roles under DEFAULT_PROFILE.
+const BATCH = 4096;
 interface Plan { base: bigint; depth: bigint; gaps: bigint[] }
 type FormatResult = { ok: true; changed: boolean; source: string; diagnostics: [] }
   | { ok: false; diagnostics: Diagnostic[] };
@@ -86,26 +88,31 @@ export async function formatSource(file: string, bytes: Uint8Array): Promise<For
   let base = 0n, depth = 0n, previous = 0, size = 0;
   const limit = (message: string): FormatResult => ({ ok: false, diagnostics: [{ code: "E_LIMIT", severity: "error", message }] });
   for (const { line, indent, kinds, raw } of rows(cst, typeAngles)) {
-    let plan: Plan;
-    try {
-      plan = await slop.plan(base, depth, BigInt(indent), kinds);
-    } catch (e) {
-      if (e instanceof Error && "category" in e && e.category === "ResourceFailure") {
-        return limit(`Cannot format ${file}:${line}: ${e.message}`);
-      }
-      throw e;
-    }
-    base = plan.base;
-    depth = plan.depth;
     if (previous && line > previous + 1) {
       output.push("\n");
       size++;
     }
     previous = line;
-    const row = raw.map((s, i) => " ".repeat(Number(plan.gaps[i])) + s).join("") + "\n";
-    size += row.length;
-    if (size > DEFAULT_PROFILE.maxSourceBytes) return limit("Formatted source exceeds maxSourceBytes");
-    output.push(row);
+    for (let start = 0; start < kinds.length; start += BATCH) {
+      const batch = kinds.length <= BATCH ? kinds : kinds.slice(start, start + BATCH);
+      let plan: Plan;
+      try {
+        plan = await slop.plan(base, depth, BigInt(indent), kinds[start - 1] ?? "", batch);
+      } catch (e) {
+        if (e instanceof Error && "category" in e && e.category === "ResourceFailure") {
+          return limit(`Cannot format ${file}:${line}: ${e.message}`);
+        }
+        throw e;
+      }
+      base = plan.base;
+      depth = plan.depth;
+      const chunk = batch.map((_, i) => " ".repeat(Number(plan.gaps[i])) + raw[start + i]!).join("");
+      size += chunk.length;
+      if (size > DEFAULT_PROFILE.maxSourceBytes) return limit("Formatted source exceeds maxSourceBytes");
+      output.push(chunk);
+    }
+    output.push("\n");
+    size++;
   }
   const source = output.join("");
   const encoded = new TextEncoder().encode(source);

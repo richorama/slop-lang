@@ -49,14 +49,16 @@ defn width [s: Cursor] -> Int ! pure
   body
     s.gap
 
-defn plan [base: Int, depth: Int, indent: Int, kinds: Vec<String>] -> Plan ! pure
+; A batch can start mid-line. An empty previous kind marks a physical
+; line break, not merely the start of the next batch.
+defn plan [base: Int, depth: Int, indent: Int, previous: String, kinds: Vec<String>] -> Plan ! pure
   id "018f0000-0000-7000-8000-000000001102"
   body
     let start =
-      if = depth 0
+      if and (= previous "") (= depth 0)
         indent
         base
-      let initial = Cursor :base start :depth depth :previous "" :gap 0
+      let initial = Cursor :base start :depth depth :previous previous :gap 0
         let states = vec-scan step initial kinds
           match at states (- (length states) 1)
             case Some last
@@ -65,10 +67,13 @@ defn plan [base: Int, depth: Int, indent: Int, kinds: Vec<String>] -> Plan ! pur
               Plan :base start :depth depth :gaps []
 
 example "type angles hug the type but comparisons are words"
-  = (plan 0 0 2 ["word", "type-open", "word", "type-close", "word", "word"]) (Plan :base 2 :depth 0 :gaps [2, 0, 0, 0, 1, 1])
+  = (plan 0 0 2 "" ["word", "type-open", "word", "type-close", "word", "word"]) (Plan :base 2 :depth 0 :gaps [2, 0, 0, 0, 1, 1])
 
 example "indent nested arguments from the logical line"
-  = (plan 4 2 11 ["word", "comma", "word", "close"]) (Plan :base 4 :depth 1 :gaps [8, 0, 1, 0])
+  = (plan 4 2 11 "" ["word", "comma", "word", "close"]) (Plan :base 4 :depth 1 :gaps [8, 0, 1, 0])
 
 example "align the closing bracket and separate the trailing comment"
-  = (plan 4 1 15 ["close", "comment"]) (Plan :base 4 :depth 0 :gaps [4, 1])
+  = (plan 4 1 15 "" ["close", "comment"]) (Plan :base 4 :depth 0 :gaps [4, 1])
+
+example "a batch boundary after an opening bracket is not a line break"
+  = (plan 2 1 2 "open" ["word", "close", "word"]) (Plan :base 2 :depth 0 :gaps [0, 0, 1])

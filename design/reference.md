@@ -63,9 +63,9 @@ from `< x y`. The host collapses runs of blank lines, removes outer blank
 lines and uses LF with a final newline. It reparses the output and verifies
 raw tokens, comments, line boundaries between tokens and block indentation.
 This is whitespace formatting, not line wrapping or invalid-layout repair.
-Each physical line gets a fresh standard Slop budget; very wide rows can hit
-`E_LIMIT`. Formatting changes byte spans and file revisions, so regenerate
-edit handles and approvals afterwards.
+Wide rows use batches of at most 4,096 token roles, each with the standard
+Slop budget. The source size limit also applies to output. Formatting changes
+byte spans and file revisions, so regenerate edit handles and approvals afterwards.
 
 ## App builds
 

@@ -74,3 +74,11 @@ test("Slop formatter examples pass and the compiler, formatter and samples stay 
     assert.ok(result.ok && !result.changed, file);
   }
 });
+
+test("fmt continues across fuel batches without inserting a line break or dropping a gap", async () => {
+  const vector = Array(8192).fill("0");
+  const messy = `module wide\nexample "wide"\n  = [${vector.join(",")}] []\n`;
+  const source = `module wide\nexample "wide"\n  = [${vector.join(", ")}] []\n`;
+  assert.deepEqual(await format(messy), { ok: true, changed: true, source, diagnostics: [] });
+  assert.deepEqual(await format(source), { ok: true, changed: false, source, diagnostics: [] });
+});
