@@ -163,6 +163,15 @@ node dist/src/cli.js review "$file" collect "$handle" examples/pages.expr exampl
   the preceding point's ticks. Boundary costs still count against the
   [invocation budget](reference.md#profile-exported-calls); they cannot dilute
   the ratio. Copies are reported, not used for this ceiling.
+- When two successful calls exceed that ratio, `points[i].growth` locates
+  the candidate site with the largest positive `excess`: its execution ticks
+  minus twice its previous ticks (zero for a new site). Ties go to the first
+  site charged. This considers every location, not just the three whole-call
+  hotspots. In the 4 → 8 step, `pages.slop:6:5` goes from 24 to 80 ticks and
+  20 to 72 copied slots. Its excess is 32 ticks; the **whole call** exceeds
+  its ceiling by only 27, because other sites grow more slowly. Investigate
+  the location; it needn't be the only cause. No attribution is made for
+  rejections, incomplete runs or a missing successful baseline.
 - This is a strict test on specific workloads, **not a complexity proof**.
   A threshold branch can cross the ceiling once; expensive fixed work can
   hide growth. Test multiple shapes and sizes and keep absolute costs in view.

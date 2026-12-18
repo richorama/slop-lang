@@ -218,6 +218,8 @@ return values. Labels are visible. Fuel is a work count, not elapsed time.
 failure makes the command exit 1 but does not skip subsequent samples.
 `--linear PARAM` also requires a [controlled doubling series](changes.md#check-how-work-grows).
 Inspect `scaling.points` for the candidate's execution counts and ceilings.
+On a ceiling breach, `growth` names the location that contributed the most
+work above twice its own prior count, with tick and copy counts for both sizes.
 A rejection or exceeded ceiling fails that check even if `failures` is zero.
 
 ## Compare example costs

@@ -116,6 +116,7 @@ test('doubling challenge: browser and CLI check both values and scaling on ident
     assert.ok(examples.every(e => e.outcome === 'pass'));
     assert.equal(review.clauses[0].status === 'passed', correct);
     assert.equal(review.scaling.ok, linear);
+    assert.equal(review.scaling.points[1].growth?.line, linear ? undefined : 6);
     assert.equal(review.ok, correct && linear);
     const { digest, ...contract } = cli.contract;
     assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });

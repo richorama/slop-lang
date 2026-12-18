@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { apply, compare, inspect, review } from "../src/edit.js";
 import { profileInvocations } from "../src/invocations.js";
+import { InvocationTrace } from "../src/outcomes.js";
 import { DEFAULT_PROFILE } from "../src/profile.js";
 
 async function fixture(t: TestContext) {
@@ -30,6 +31,13 @@ test("scaling catches a correct but expensive implementation, gates approval and
   assert.equal(slow.failures, 0);
   assert.equal(slow.scaling.points[1].ceiling, 2 * slow.scaling.points[0].execution);
   assert.equal(slow.scaling.points[1].ok, false);
+  assert.equal(slow.scaling.points[0].growth, undefined);
+  assert.deepEqual(slow.scaling.points[1].growth, {
+    file: "pages.slop", line: 6, column: 5, previousExecution: 24, execution: 80, excess: 32,
+    previousVectorCopies: 20, vectorCopies: 72,
+  });
+  const plain = await profileInvocations(file, "collect", samples);
+  assert.deepEqual(slow.results, JSON.parse(JSON.stringify(plain.results)));
   const { handle, expression } = await inspect(file, "collect");
   await writeFile(cases, expression);
   const blocked = await review(file, "collect", handle, cases, samples, request);
@@ -43,6 +51,7 @@ test("scaling catches a correct but expensive implementation, gates approval and
   await apply(file, "collect", handle, expr, samples, fast.approval, change);
   const measured = profile();
   assert.equal(measured.status, 0);
+  assert.ok(measured.scaling.points.every((p: object) => !("growth" in p)));
   assert.deepEqual(measured.scaling, fast.contract.scaling);
   assert.deepEqual(measured.scaling.points.map((p: {vectorCopies: number}) => p.vectorCopies), [8, 16, 32, 64]);
 });
@@ -64,6 +73,7 @@ test("scaling rejects invalid requests, non-repeated inputs and generated sample
   const exhausted = await profileInvocations(file, "collect", samples, { ...DEFAULT_PROFILE, maxFuel: 500 }, "pages");
   assert.equal(exhausted.scaling?.ok, false);
   assert.equal(exhausted.scaling?.points.at(-1)?.failureCode, "R_FUEL");
+  assert.equal(exhausted.scaling?.points.at(-1)?.growth, undefined);
 });
 
 test("scaling measures Unicode scalars, holds other inputs fixed and rejects business rejections", async t => {
@@ -95,4 +105,25 @@ defn count [text: String, prefix: String] -> Result<Int, Problem> ! pure
   const rejected = await check();
   assert.equal(rejected.contract?.scaling?.ok, false);
   assert.equal(rejected.contract?.scaling?.points[0]?.outcome, "rejection");
+});
+
+test("growth uses every execution site, excluding facade costs even at the same location", () => {
+  const location = (line: number) => ({ file: "example.slop", line, column: 1 });
+  const previous = new InvocationTrace(10000), current = new InvocationTrace(10000);
+  for (const trace of [previous, current]) {
+    const multiplier = trace === previous ? 1 : 2;
+    trace.charge(location(4), 100, 10000);
+    trace.phase = "execution";
+    for (const line of [1, 2, 3]) trace.charge(location(line), 200 * multiplier, 10000);
+    trace.charge(location(4), multiplier === 1 ? 4 : 19, 10000);
+    trace.phase = "output";
+    trace.charge(location(5), multiplier === 1 ? 1 : 1000, 10000);
+  }
+  assert.ok(current.report().hotspots.every(site => site.line !== 4));
+  assert.deepEqual(current.largestGrowth(previous), { ...location(4), previousExecution: 4,
+    execution: 19, excess: 11, previousVectorCopies: 0, vectorCopies: 0 });
+  current.phase = "execution";
+  current.charge(location(6), 12, 10000);
+  assert.equal(current.largestGrowth(previous)?.line, 6);
+  assert.equal(current.largestGrowth(previous)?.previousExecution, 0);
 });

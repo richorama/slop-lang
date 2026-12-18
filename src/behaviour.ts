@@ -34,23 +34,25 @@ export async function measureInvocation(mod: Executable, fn: FunctionIr, sample:
     const value = await invoke(trace, args);
     const rejection = fn.returnType.kind === "Result" && (value as { tag: string }).tag === "Err";
     const outcome = rejection ? "rejection" as const : "success" as const;
-    return { ok: true, value, row: { label, outcome, fuel: trace.report() } } as const;
+    return { ok: true, value, trace, row: { label, outcome, fuel: trace.report() } } as const;
   } catch (error) {
     const row = { label, ...runtimeFailure(error), failedPhase: trace.phase, fuel: trace.report() };
-    return { ok: false, error, row } as const;
+    return { ok: false, error, trace, row } as const;
   }
 }
 
 export type InvocationRow = Awaited<ReturnType<typeof measureInvocation>>["row"];
 
-function observer(mod: Executable, fn: FunctionIr, measurements?: InvocationRow[]) {
+type RecordMeasurement = (row: InvocationRow, trace: InvocationTrace) => void;
+
+function observer(mod: Executable, fn: FunctionIr, record?: RecordMeasurement) {
   const uncovered = new Set(fn.decision?.rejects.map(rule => rule.error));
   let successes = 0;
   // Collect costs from the same invocation used for the value comparison.
   const invoke = async (sample: Sample) => {
-    if (!measurements) return mod.slop[fn.name]!(...sample.args);
+    if (!record) return mod.slop[fn.name]!(...sample.args);
     const result = await measureInvocation(mod, fn, sample, DEFAULT_PROFILE.maxFuel);
-    measurements.push(result.row);
+    record(result.row, result.trace);
     if (!result.ok) throw result.error;
     return result.value;
   };
@@ -77,10 +79,10 @@ export async function compareBehaviour(
   before: Executable, oldFn: FunctionIr, after: Executable, newFn: FunctionIr, samples: Sample[],
   equal: (a: unknown, b: unknown) => boolean,
   observeSuccess?: (sample: Sample, before: unknown, after: unknown) => Promise<void>,
-  measurements?: InvocationRow[],
+  record?: RecordMeasurement,
 ) {
   const left = observer(before, oldFn);
-  const right = observer(after, newFn, measurements);
+  const right = observer(after, newFn, record);
   const counts = { unchanged: 0, changedSuccess: 0, changedRejection: 0, nowAccepted: 0, nowRejected: 0, failure: 0 };
   const witnesses = [];
   for (const sample of samples) {

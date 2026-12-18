@@ -30,7 +30,8 @@ with your usual static HTTP server, not `file://`. Rebuild after edits.
   rule. Swap the operands of `and` and watch the fuel count for ordinary
   delivery. [How the cost limits work](../design/changes.md#put-a-budget-on-an-edit).
 - [**Double the pages**](http://127.0.0.1:4173/#scaling) compares the output
-  and execution fuel of `collect` on four fixed workloads. Try `vec-flatten pages`
+  and execution fuel of `collect` on four fixed workloads. Select the line link
+  below a failed doubling to see where work grew most. Try `vec-flatten pages`
   and then `[1, 2, 3]`. Both pass the named example and scaling check; only
   the first [preserves the output](../design/changes.md#check-how-work-grows).
 - **Lessons** and **Apps** are independent. Choose a program from the picker.

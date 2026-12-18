@@ -18,7 +18,7 @@ export interface Hotspot extends FuelLocation { ticks: number; vectorCopies: num
 // Only opt-in measurements supply a trace. Keep locations, not source text or values.
 class FuelTrace {
   readonly stack: FuelLocation[] = [];
-  private readonly sites = new Map<string, Hotspot>();
+  protected readonly sites = new Map<string, Hotspot & { execution: number }>();
   private used = 0;
   private vectorCopies = 0;
   private maxVectorLength = 0;
@@ -37,9 +37,13 @@ class FuelTrace {
     if (!ticks) return;
     this.used += ticks;
     const key = this.key(location);
-    const site = this.sites.get(key);
-    if (site) site.ticks += ticks;
-    else this.sites.set(key, { ...location, ticks, vectorCopies: 0, stack: this.stack.slice(-12) });
+    let site = this.sites.get(key);
+    if (!site) {
+      site = { ...location, ticks: 0, execution: 0, vectorCopies: 0, stack: this.stack.slice(-12) };
+      this.sites.set(key, site);
+    }
+    site.ticks += ticks;
+    return site;
   }
 
   private key(location: FuelLocation) {
@@ -56,7 +60,8 @@ class FuelTrace {
   string(scalars: number) { this.maxStringScalars = Math.max(this.maxStringScalars, scalars); }
 
   report() {
-    const hotspots = [...this.sites.values()].sort((a, b) => b.ticks - a.ticks).slice(0, 3);
+    const hotspots = [...this.sites.values()].sort((a, b) => b.ticks - a.ticks).slice(0, 3)
+      .map(({ execution, ...hotspot }) => hotspot);
     return { used: this.used, limit: this.limit, denied: this.denied, hotspots,
       vectorCopies: this.vectorCopies, maxVectorLength: this.maxVectorLength, maxStringScalars: this.maxStringScalars };
   }
@@ -74,8 +79,27 @@ export class InvocationTrace extends FuelTrace {
   }
 
   override charge(location: FuelLocation, ticks: number, remaining: number) {
-    if (ticks <= remaining) this.phases[this.phase] += ticks;
-    super.charge(location, ticks, remaining);
+    const site = super.charge(location, ticks, remaining);
+    if (!site) return;
+    this.phases[this.phase] += ticks;
+    if (this.phase === "execution") site.execution += ticks;
+    return site;
+  }
+
+  // Compare all execution sites, not just the three hottest whole-call locations.
+  // A site first visited on this call had zero cost on the preceding one.
+  largestGrowth(previous: InvocationTrace) {
+    let largest;
+    for (const [key, site] of this.sites) {
+      const prior = previous.sites.get(key);
+      const previousExecution = prior?.execution ?? 0;
+      const excess = site.execution - 2 * previousExecution;
+      if (excess <= (largest?.excess ?? 0)) continue;
+      const { file, line, column, execution, vectorCopies } = site;
+      largest = { file, line, column, previousExecution, execution, excess,
+        previousVectorCopies: prior?.vectorCopies ?? 0, vectorCopies };
+    }
+    return largest;
   }
 
   override report() {

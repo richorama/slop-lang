@@ -29,9 +29,10 @@ export async function profileInvocations(input: string, target: string, samplesF
   for (const sample of samples) {
     const invocation = await measureInvocation(mod, fn, sample, profile.maxFuel);
     if (!invocation.ok) failures++;
+    series?.record(invocation.row, invocation.trace);
     results.push(invocation.row);
   }
-  const scaling = series?.(results);
+  const scaling = series?.report();
   return { ok: failures === 0 && (scaling?.ok ?? true), scaling, target, compilerVersion: COMPILER_VERSION, profile, revision: project.revision,
     sampleSource: generated ? "generated" : "file", sampleDigest: `sha256:${createHash("sha256").update(reviewJson(samples)).digest("hex")}`,
     sampled: samples.length, failures, results };

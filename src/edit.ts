@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { checkSource, COMPILER_VERSION } from "./build.js";
-import { compareBehaviour, parseSamples, reviewJson, type InvocationRow } from "./behaviour.js";
+import { compareBehaviour, parseSamples, reviewJson } from "./behaviour.js";
 import { generateSamples } from "./generate-samples.js";
 import { linearSeries } from "./scaling.js";
 import { reviewExamples } from "./cost-core.js";
@@ -142,9 +142,8 @@ async function evaluate(base: Target, next: Target, samplesFile: string, changeF
   const series = change?.scaling ? linearSeries(next.fn, samples, isDeepStrictEqual, change.scaling.by) : undefined;
   const left = await executable(base), right = await executable(next, !!series);
   const { examples, costs } = reviewExamples(left, right, `${base.ir.moduleName}.${base.fn.name}`, change?.limits);
-  const rows: InvocationRow[] = [];
-  const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe, series ? rows : undefined);
-  const contract = change?.report(behaviour.counts, costs, series?.(rows));
+  const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe, series?.record);
+  const contract = change?.report(behaviour.counts, costs, series?.report());
   return {
     ...common, policyChange,
     impact: "impact" in base && "impact" in next ? { before: base.impact, after: next.impact } : undefined,

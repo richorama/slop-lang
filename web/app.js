@@ -121,6 +121,10 @@ function reviewPanel(review) {
       const limit = point.ceiling === undefined ? '' : ` (limit ${point.ceiling})`;
       const work = point.outcome === 'success' ? `${point.execution} ticks${limit} · ${point.vectorCopies} copies` : point.failureCode ?? point.outcome;
       add(section, 'p', `${point.ok ? '✓' : '✕'} ${point.label} · ${work}`, point.ok ? 'small' : 'bad');
+      if (point.growth) {
+        const { line, column, previousExecution, execution, excess } = point.growth;
+        jump(section, `Line ${line}:${column} · ${previousExecution} → ${execution} ticks (${excess} above 2×)`, 'source', line);
+      }
     }
   }
   const info = details(section, review.scaling ? `${review.sampled} workloads · ${review.counts.changedSuccess} changed outputs`

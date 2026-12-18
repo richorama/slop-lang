@@ -10,8 +10,8 @@ import { compareBehaviour, parseSamples, reviewJson } from './compiler/behaviour
 import { generateSamples } from './compiler/generate-samples.js';
 
 const encode = text => new TextEncoder().encode(text);
-function check(source) {
-  const parsed = parseSource('editor.slop', encode(source), DEFAULT_PROFILE);
+function check(source, file = 'editor.slop') {
+  const parsed = parseSource(file, encode(source), DEFAULT_PROFILE);
   const { cst, lineIndex, diagnostics } = parsed;
   if (!cst || diagnostics.some(d => d.severity === 'error')) return { diagnostics };
   const checked = checkModule(cst);
@@ -23,7 +23,7 @@ function check(source) {
 // These challenges compare fixed schemas (Ints, vectors and tagged results).
 const equal = (a, b) => reviewJson(a) === reviewJson(b);
 async function review(item, next, mod, load) {
-  const base = check(item.baseline ?? item.source);
+  const base = check(item.baseline ?? item.source, item.sourceName);
   const name = item.target ?? 'fee';
   const fn = base.ir.functions.find(f => f.name === name);
   const candidate = next.ir.functions.find(f => f.name === name);
@@ -36,15 +36,14 @@ async function review(item, next, mod, load) {
   const samples = item.samples ? parseSamples(item.samples) : generateSamples(base.ir, fn, undefined, [...probes.hints, fn, candidate]);
   const series = probes.scaling && linearSeries(candidate, samples, equal, probes.scaling.by);
   const original = await load(base.ir, base.lineIndex);
-  const rows = [];
-  const { counts, sampled } = await compareBehaviour(original, fn, mod, candidate, samples, equal, probes.observe, series ? rows : undefined);
+  const { counts, sampled } = await compareBehaviour(original, fn, mod, candidate, samples, equal, probes.observe, series?.record);
   const { examples, costs } = reviewExamples({ mod: original, modules: [base] }, { mod, modules: [next] },
     `${base.ir.moduleName}.${name}`, probes.limits);
-  return { review: { ...probes.report(counts, costs, series?.(rows)), counts, sampled }, examples: examples.after };
+  return { review: { ...probes.report(counts, costs, series?.report()), counts, sampled }, examples: examples.after };
 }
 
 export async function run(item, source, inputs, importModule) {
-  const checked = check(source);
+  const checked = check(source, item.sourceName);
   const { ir, lineIndex, diagnostics } = checked;
   if (!ir) return { diagnostics };
   const generate = (ir, index, profileCalls = false) => generateModule(ir, index, DEFAULT_PROFILE, ir.file, { includeExamples: true, profileCalls });

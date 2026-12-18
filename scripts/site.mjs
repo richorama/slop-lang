@@ -47,7 +47,7 @@ const budget = { id: 'budget', title: 'Same offer, less work', baseline: source,
   prompt: 'Keep each example within 15% of the original delivery rule. Try changing the order of the two checks inside “and”.' };
 assert.ok(budget.request.startsWith(request));
 const pages = await read('examples/pages.slop');
-const scaling = { id: 'scaling', title: 'Double the pages', source: pages, target: 'collect',
+const scaling = { id: 'scaling', title: 'Double the pages', source: pages, sourceName: 'pages.slop', target: 'collect',
   fixed: pages.replace('fold append [] pages', (await read('examples/pages.expr')).trim()),
   request: await read('examples/pages.change'), requestName: 'pages.change', samples: await read('examples/pages.json'),
   intro: 'Combine pages in order. Each time the input doubles, the function should use at most twice as much fuel.',
