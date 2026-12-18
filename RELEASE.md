@@ -16,6 +16,12 @@ operation is part of the build. `private: true` prevents accidental npm publicat
    Check the source kit in isolation, and test the installed CLI, both aliases
    and generated JS outside the repository.
 
+5. **Editing and self-hosting.** Compare cached and clean checks, exercise
+   watch recovery, test both LSP launch forms and check the installed server.
+   The suite also compares three compiler generations including the formatter
+   and [fixed-point module](examples/fixed.slop). The optional [VS Code
+   client](editors/vscode/README.md) is in the source kit, not the CLI.
+
 ## Reproduce
 
 Use Linux with GNU tar, Node.js 24 and npm. Development dependencies come
@@ -25,7 +31,7 @@ populated npm cache. No network is required by the installed CLI.
 ```sh
 npm ci
 npm run preview
-cd release/slop-lang-0.5.0-stage2.4
+cd release/slop-lang-0.6.0
 sha256sum -c SHA256SUMS
 ```
 
@@ -38,12 +44,13 @@ uses a [separate manual workflow](web/README.md#publish-to-github-pages).
 The preview builder installs the CLI tarball **offline** with lifecycle scripts
 disabled and checks both library and `--app` output. Output is copied only after the smoke test
 passes. Rebuilding the same version replaces its local files. CI also runs
-`npm run bench:builders`, `npm run bench:mutations`, `npm run bench:quotes` and `npm run bench:changes`.
+`npm run bench:builders`, `npm run bench:mutations`, `npm run bench:quotes`,
+`npm run bench:changes` and `npm run bench:incremental`.
 
 | File | Audience |
 | --- | --- |
-| `slop-lang-0.5.0-stage2.4.tgz` | CLI, examples and demo requests. Use the [offline quickstart](README.md#try-the-developer-preview). |
-| `slop-lang-0.5.0-stage2.4-source.tar.gz` | Source, tests, docs, benchmark fixtures, scripts and lockfile. Extract with `tar -xzf`, enter the extracted directory and run `npm ci && npm run demo`. |
+| `slop-lang-0.6.0.tgz` | CLI, examples and demo requests. Use the [offline quickstart](README.md#try-the-developer-preview). |
+| `slop-lang-0.6.0-source.tar.gz` | Source, tests, docs, benchmark fixtures, scripts and lockfile. Extract with `tar -xzf`, enter the extracted directory and run `npm ci && npm run demo`. |
 | `SHA256SUMS` | Integrity check for both archives, not a signature. |
 
 ## GitHub Actions

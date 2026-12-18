@@ -13,7 +13,7 @@ import { addApp } from "./app.js";
 import { generateModule } from "./codegen.js";
 import { generateRuntimeDts, generateRuntimeMjs } from "./runtime-template.js";
 
-export const COMPILER_VERSION = "0.5.0-stage2.4";
+export const COMPILER_VERSION = "0.6.0";
 
 export interface RevisionEntry {
   readonly relativePath: string;

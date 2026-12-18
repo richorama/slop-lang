@@ -142,3 +142,26 @@ sandbox. It does not enforce a model budget, source-edit scope or full API
 compatibility. A real agent trial needs isolated execution, held-out tasks
 and cases, fixed tools and budgets, and separate records of attempts and
 costs. The unit of success is one completed task, not 1,248 independent edits.
+
+## Independent-agent protocol (not a result)
+
+The public Commerce fixtures calibrate the scorer with known edits. To test
+whether agents actually complete more changes, run a separate paired study:
+
+1. Freeze new, unpublished tasks, equivalent starting programs, public checks
+   and a shared held-out scorer before the first run. Validate each scorer
+   against correct and deliberately incorrect controls. Exclude these controls
+   from agent counts.
+2. Pick the model build, sampling settings, repetitions, token and time limits,
+   tool versions, allowed edits and documentation access up front. Randomize
+   language order within each task. Give each attempt a fresh isolated workspace
+   with only that language's baseline, brief, tools and public checks. Do not
+   share conversations, solutions, scorer output or workspaces across attempts.
+3. Freeze the final diff at submission or timeout. Check scope and signatures,
+   then run the private scorer once outside the agent workspace. Count timeouts,
+   invalid builds, regressions and missed requirements as failures. Log runner
+   faults separately and apply a predetermined retry rule to both languages.
+4. Record task ID, language, model, repetition, toolchain revision, final diff,
+   public attempts, elapsed time, input/output tokens, cost and outcome. Report
+   paired task wins, losses and ties, with denominators and failures included.
+   Report resource costs separately. Never count grid rows as independent runs.

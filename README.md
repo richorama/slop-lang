@@ -79,7 +79,7 @@ directory alongside the downloaded `.tgz`:
 
 ```sh
 npm init -y
-npm install --offline --ignore-scripts --no-audit ./slop-lang-0.5.0-stage2.4.tgz
+npm install --offline --ignore-scripts --no-audit ./slop-lang-0.6.0.tgz
 ./node_modules/.bin/slop demo
 ```
 
@@ -117,6 +117,22 @@ npm run demo
 node dist/src/cli.js impact examples/commerce shipping.fee
 node dist/src/cli.js test examples/commerce
 ```
+
+### Check edits as you save
+
+```sh
+node dist/src/cli.js watch examples/commerce --test
+```
+
+Edit `pricing.slop` and save. Slop checks pricing and its caller checkout,
+reuses shipping, and runs all five examples if checking succeeds. Leave off
+`--test` for checks only. Add `--json` for one report per observed revision.
+Stop with Ctrl+C. For feedback **before** saving, start `slop lsp` from an LSP
+client or use the [local VS Code extension](editors/vscode/README.md).
+
+The 0.6.0 toolchain still uses `"language": "0.5"` in `slop.json`. See the
+[release notes](CHANGELOG.md) for newly reserved names and the
+[self-hosting notes](bootstrap/FINDINGS.md) for measurements.
 
 ### Understand a change before editing
 

@@ -11,7 +11,7 @@ A milestone is complete only with runnable evidence. Preserve 0.5 packages.
   diagnostics and formatting, and a local VS Code client. Test real messages.
 - [x] Language and tooling: exercise more Slop tooling in the self-hosted
   compiler, extend the pure library for practical use, and record findings.
-- [ ] Delivery: test generated hosts, playground and installed tools. Run the
+- [x] Delivery: test generated hosts, playground and installed tools. Run the
   paired change benchmarks, document the separate independent-agent evaluation
   protocol; never present seeded changes as independent agent outcomes.
 - [ ] Release: update docs, guides and versions; run the gates in RELEASE.md

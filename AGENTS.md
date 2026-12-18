@@ -1,4 +1,4 @@
-# slop-lang 0.5 · coding agent specification
+# slop-lang 0.6.0 · coding agent specification
 
 Target the implemented Stage 2 preview, not a proposed language draft. The
 installed compiler is `slop` (alias `slop-lang`). Run `slop guide` to read
@@ -24,6 +24,17 @@ and absolute `examplesDir` for working programs. No registry install needed.
    Do not claim a proof from passing tests or generated samples.
 
 ## Changing existing programs
+
+- Keep `"language": "0.5"` in `slop.json` with toolchain 0.6.0. The bundled
+  `fixed.slop` in `examplesDir` is optional: copy it into your package, list
+  `"fixed": "fixed.slop"` under `modules`, and `use fixed [round-ratio scale-by]`.
+  `scale-by 1999 1750 10000` returns `Some 350`. Round once, ties to even;
+  zero denominator gives `None`. Intermediate products must fit the Int limit.
+- For ongoing edits, `slop watch FILE_OR_DIR --test --json` streams one JSON
+  object per observed snapshot until interrupted. Inspect `diagnostics`,
+  `reused` (module names), `tests.passed` and `tests.failed`. No `tests`
+  means tests were not run. Use one-shot `check` and `test` for final evidence.
+  Editors can start `slop lsp --stdio` for diagnostics and formatting, not tests.
 
 - `slop fmt FILE` prints formatted Slop without modifying the file. Review
   the output separately; never redirect over the input. `slop fmt FILE --check

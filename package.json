@@ -1,6 +1,6 @@
 {
   "name": "slop-lang",
-  "version": "0.5.0-stage2.4",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Typed business logic and executable change contracts for browsers and Node.js",

@@ -1,6 +1,22 @@
 # slop-lang preview notes
 
-## Unreleased
+## 0.6.0 — Short feedback loops
+
+This is a developer preview. Keep `"language": "0.5"` in `slop.json`;
+0.6.0 is the toolchain version. Check the new reserved names below, then
+rebuild generated modules and their runtime together.
+
+- `slop watch FILE_OR_DIR --test` checks saves and reruns all examples on
+  successful checks. Package checks reuse unchanged modules and invalidate
+  their callers when dependencies change. `--json` streams one report per line.
+- `slop lsp` provides diagnostics and formatting for unsaved files, including
+  package imports. The source kit contains a local VS Code client. Name errors
+  suggest a unique close spelling when available.
+- `examples/fixed.slop` provides opt-in signed ratios and fixed-point scaling
+  with nearest-even rounding. Zero denominators return `None`.
+- The self-hosted compiler rebuilds 25 sources including the formatter, with
+  45 named examples in each of three byte-identical generations. This covers
+  the test corpus, not the entire language or CLI.
 
 - `slop fmt FILE` prints formatted source. `--check` detects style drift
   without writing files. Slop plans spacing; the host reparses and checks
@@ -24,7 +40,7 @@
 - New reserved primitive `string-utf8-length text` counts encoded bytes,
   distinct from `string-length` (Unicode scalars). Rename conflicting bindings.
 - `npm run bootstrap` verifies a self-compiling Slop subset and writes the
-  standalone compiler to `dist/seed.mjs`. See `bootstrap/README.md` in the
+  modular compiler to `dist/selfhost/compiler.mjs` and seed to `dist/seed.mjs`. See `bootstrap/README.md` in the
   source archive. The regular CLI still uses the TypeScript compiler.
 - The seed scanner now folds over runs instead of recursing per character.
   New reserved primitive `string-segments text delimiters` keeps the separators.

@@ -22,6 +22,7 @@ jobs:
       - run: npm run bench:mutations
       - run: npm run bench:quotes
       - run: npm run bench:changes
+      - run: npm run bench:incremental
       - name: Save verified CLI, source and checksums
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7

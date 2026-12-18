@@ -36,7 +36,11 @@ example "coffee and a pastry"
     + (cost 250 1) 200
 ```
 
-**Try:** Change 250 to 251 in the first example. It still type-checks. Run it to see why an example is more than a type check.
+**Try:** Save the program as `prices.slop`, then run
+`node dist/src/cli.js watch prices.slop --test`. Change 250 to 251 in the
+first example and save. The types still match, but `three coffees` fails:
+251 × 3 is 753, not 750. Undo and save again to see both examples pass.
+Stop with Ctrl+C. You can also [edit in VS Code](editors/vscode/README.md).
 
 ## 02 · Bind once, choose a branch
 
