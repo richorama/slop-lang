@@ -176,6 +176,9 @@ lambda to pass it to `map`. See `examplesDir/alerts.slop` for a complete example
 
 `slop test FILE --fuel --json` adds `results[].fuel` with `used`, `limit`,
 `maxVectorLength`, `maxStringScalars` and `hotspots` (locations and ticks).
+`vectorCopies` counts slots copied by `vec-push` and `vec-concat` in total
+and at each reported hotspot. Compare two input sizes: doubling the input
+but quadrupling copies suggests repeated prefix copying.
 On `R_FUEL`, `denied` gives the first unaffordable charge, not the total
 cost of completing the program. Each example gets a fresh 1,000,000 ticks.
 

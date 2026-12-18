@@ -390,13 +390,49 @@ example "text"
   assert.equal(failed.limit, 10000);
   assert.ok(failed.used <= failed.limit && failed.used + failed.denied!.ticks > failed.limit);
   assert.equal(failed.hotspots[0]!.line, 5);
+  assert.ok(failed.vectorCopies > 0);
+  assert.equal(failed.hotspots[0]!.vectorCopies, failed.vectorCopies);
   assert.equal(failed.hotspots[0]!.stack[0]!.line, 3);
   assert.equal(traced.results[1]!.outcome, "pass");
   assert.equal(traced.results[1]!.fuel!.maxVectorLength, 650);
+  assert.equal(traced.results[1]!.fuel!.vectorCopies, 0);
   assert.equal(traced.results[2]!.fuel!.maxStringScalars, 4);
   const cli = await runCli(["test", "examples/commerce", "--fuel", "--json"]);
   assert.equal(cli.code, 0);
   const results = JSON.parse(cli.stdout).results;
   assert.ok(results.every((r: any) => r.module && r.fuel.used > 0 && r.fuel.hotspots.length <= 3));
   assert.match((await runCli(["test", file, "--fuel"])).stdout, /growth.slop:5:5/);
+});
+
+test("fuel counts existing slots copied by successful appends and joins only", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "slop-copies-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "copies.slop");
+  await fs.writeFile(file, `module copies
+example "both operations"
+  let xs = vec-push [1, 2] 3
+    = (vec-concat xs [4]) [1, 2, 3, 4]
+
+example "nested vectors count slots not payloads"
+  = (length (vec-push [[1, 2, 3]] [4])) 2
+`);
+  const normal = await runExamples(file, DEFAULT_PROFILE, true);
+  assert.ok(normal.ok);
+  const both = normal.results[0]!.fuel!;
+  assert.equal(both.vectorCopies, 2 + 4);
+  // Only the join makes the top three; the total still includes the push.
+  assert.equal(both.hotspots.find(h => h.line === 4 && h.column === 7)?.vectorCopies, 4);
+  assert.equal(normal.results[1]!.fuel!.vectorCopies, 1);
+  const limited = await runExamples(file, { ...DEFAULT_PROFILE, maxVectorLength: 3 }, true);
+  assert.equal(limited.results[0]!.failureCode, "R_SIZE");
+  const partial = limited.results[0]!.fuel!;
+  assert.equal(partial.vectorCopies, 2);
+  assert.equal(partial.hotspots.find(h => h.line === 3 && h.column === 12)?.vectorCopies, 2);
+  const denied = await runExamples(file, { ...DEFAULT_PROFILE, maxFuel: partial.used }, true);
+  assert.equal(denied.results[0]!.failureCode, "R_FUEL");
+  assert.equal(denied.results[0]!.fuel!.denied?.ticks, 5);
+  assert.equal(denied.results[0]!.fuel!.vectorCopies, 2);
+  const json = await runCli(["test", file, "--fuel", "--json"]);
+  assert.equal(JSON.parse(json.stdout).results[0].fuel.vectorCopies, 6);
+  assert.match((await runCli(["test", file, "--fuel"])).stdout, /6 vector slots copied/);
 });

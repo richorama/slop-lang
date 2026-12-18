@@ -647,13 +647,17 @@ export function vecAt(budget, v, idx, declarationId, location) {
 export function vecPush(budget, v, item, declarationId, location) {
   const newLen = v.length + 1;
   preflightVecLen(budget, newLen, declarationId, location);
-  return [...v, item];
+  const out = [...v, item];
+  budget.trace?.copied(location, v.length);
+  return out;
 }
 
 export function vecConcat(budget, a, b, declarationId, location) {
   const newLen = a.length + b.length;
   preflightVecLen(budget, newLen, declarationId, location);
-  return a.concat(b);
+  const out = a.concat(b);
+  budget.trace?.copied(location, newLen);
+  return out;
 }
 
 export function vecMap(budget, v, fn, declarationId, location) {

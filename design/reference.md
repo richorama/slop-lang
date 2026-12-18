@@ -180,4 +180,12 @@ example. `fuel.used` counts successful charges, including work inside callees.
 function/lambda entry locations on the first observed path to each. Ties
 follow execution order. `maxVectorLength` and `maxStringScalars` are the
 largest constructed lengths observed, not bytes or peak live memory.
+`fuel.vectorCopies` counts existing vector slots copied by successful
+`vec-push` (old length, excluding the new item) and `vec-concat` (sum of
+lengths). A nested vector counts as one slot. The total includes all sites,
+not just the three reported `hotspots`, each of which also has its own
+`vectorCopies`. This is a logical count, not bytes, allocation counts or
+additional fuel. It excludes map/filter/scan output, literals and boundary
+conversion. Failed preflights contribute zero. See the
+[self-hosting design review](self-hosting.md) for an example.
 Tracing does not change limits, test outcomes, or normal `test` output.

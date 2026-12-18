@@ -181,10 +181,12 @@ async function main(argv: string[]): Promise<number> {
       const label = `${r.outcome}: ${r.label}`;
       if (!fuel) return label;
       const details = [`${label} (${fuel.used}/${fuel.limit} fuel, max Vec ${fuel.maxVectorLength}, max String ${fuel.maxStringScalars})`];
+      if (fuel.vectorCopies) details.push(`  ${fuel.vectorCopies} vector slots copied by vec-push/vec-concat`);
       if (fuel.denied) details.push(`  R_FUEL: denied ${fuel.denied.ticks} at ${loc(fuel.denied)}`);
       for (const site of fuel.hotspots) {
         const stack = site.stack.length ? ` via ${site.stack.map(loc).join(" -> ")}` : "";
-        details.push(`  ${site.ticks} at ${loc(site)}${stack}`);
+        const copies = site.vectorCopies ? ` (${site.vectorCopies} slots copied)` : "";
+        details.push(`  ${site.ticks} at ${loc(site)}${copies}${stack}`);
       }
       return details.join("\n");
     });

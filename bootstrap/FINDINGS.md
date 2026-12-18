@@ -419,3 +419,16 @@ considering any switch of the default compiler. In particular the current
 checker uses strings for types and errors, and only checks simple pattern
 coverage. An interned type table and distinct error values would avoid
 string collisions, repeated parsing and ambiguous missing type information.
+
+### Finding 17: the flat parser copies exactly N² slots
+
+The new opt-in `fuel.vectorCopies` counter counts existing slots copied by
+successful `vec-push` and `vec-concat` operations, both globally and at
+reported sites. `node bootstrap/measure.mjs` measured 4,096, 16,384, 65,536
+and 262,144 copies for 64, 128, 256 and 512 name tokens, respectively. The
+512-token probe still used 394,075 ticks. Count the old slots in two growing
+lists plus the final root append: `2 × N(N−1)/2 + N`. This is a precise
+baseline for testing alternatives, not an estimate of JS heap usage.
+
+See the [design review](../design/self-hosting.md) for priorities, acceptance
+criteria and why a flatten operation alone would not solve this case.

@@ -12,13 +12,14 @@ export function runtimeFailure(error: unknown) {
 }
 
 export interface FuelLocation { file: string; line: number; column: number }
-export interface Hotspot extends FuelLocation { ticks: number; stack: FuelLocation[] }
+export interface Hotspot extends FuelLocation { ticks: number; vectorCopies: number; stack: FuelLocation[] }
 
 // Only test --fuel supplies a trace. Keep locations, not source text or values.
 class FuelTrace {
   readonly stack: FuelLocation[] = [];
   private readonly sites = new Map<string, Hotspot>();
   private used = 0;
+  private vectorCopies = 0;
   private maxVectorLength = 0;
   private maxStringScalars = 0;
   private denied?: FuelLocation & { ticks: number };
@@ -32,10 +33,20 @@ class FuelTrace {
     }
     if (!ticks) return;
     this.used += ticks;
-    const key = `${location.file}:${location.line}:${location.column}`;
+    const key = this.key(location);
     const site = this.sites.get(key);
     if (site) site.ticks += ticks;
-    else this.sites.set(key, { ...location, ticks, stack: this.stack.slice(-12) });
+    else this.sites.set(key, { ...location, ticks, vectorCopies: 0, stack: this.stack.slice(-12) });
+  }
+
+  private key(location: FuelLocation) {
+    return `${location.file}:${location.line}:${location.column}`;
+  }
+
+  // The successful size preflight charged this site before any slots were copied.
+  copied(location: FuelLocation, count: number) {
+    this.vectorCopies += count;
+    this.sites.get(this.key(location))!.vectorCopies += count;
   }
 
   vector(length: number) { this.maxVectorLength = Math.max(this.maxVectorLength, length); }
@@ -44,7 +55,7 @@ class FuelTrace {
   report() {
     const hotspots = [...this.sites.values()].sort((a, b) => b.ticks - a.ticks).slice(0, 3);
     return { used: this.used, limit: this.limit, denied: this.denied, hotspots,
-      maxVectorLength: this.maxVectorLength, maxStringScalars: this.maxStringScalars };
+      vectorCopies: this.vectorCopies, maxVectorLength: this.maxVectorLength, maxStringScalars: this.maxStringScalars };
   }
 }
 

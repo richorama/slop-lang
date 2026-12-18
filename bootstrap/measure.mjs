@@ -91,7 +91,7 @@ async function measure(name, source, count) {
   assert.ok(result.results.length >= count, JSON.stringify(result.diagnostics));
   for (const { label, outcome, failureCode, fuel } of result.results.slice(-count)) {
     const hot = fuel.hotspots[0];
-    console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
+    console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; ${fuel.vectorCopies} vector slots copied; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
   }
   if (!result.ok) process.exitCode = 1;
 }
