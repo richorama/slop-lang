@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `slop costs` compares named example fuel and vector copies across revisions.
+  `.change` requests can add `limit fuel-increase 15%` or `limit copy-increase 0%`
+  to gate reviews per affected example. Try the new **Same offer, less work**
+  playground challenge. Application syntax and runtime budgets are unchanged.
+
 - New reserved primitives `vec-flatten batches` (join one level in order)
   and `vec-slice xs first next` (clamped, end-exclusive range). Rename
   conflicting bindings. Both report copied slots in `test --fuel`.

@@ -68,6 +68,59 @@ issued. To replay a witness, put its `label` and `args` into a one-element
 JSON array and supply the file instead of `--generated`. Other guards may be
 unexercised on the smaller sample.
 
+## Put a budget on an edit
+
+The [budgeted delivery request](../examples/premium-budget.change) adds two
+optional obligations to `premium.change`:
+
+```change
+  limit fuel-increase 15%
+  limit copy-increase 0%
+```
+
+Try two edits against the same original file. Neither command writes to it:
+
+```bash
+file=examples/delivery.slop
+handle=$(node dist/src/cli.js inspect "$file" fee | node -p 'JSON.parse(require("fs").readFileSync(0)).handle')
+request=examples/premium-budget.change
+node dist/src/cli.js review "$file" fee "$handle" examples/premium-slow.expr --generated --change "$request"
+node dist/src/cli.js review "$file" fee "$handle" examples/premium.expr --generated --change "$request"
+```
+
+Both versions pass every value clause and both examples. The first checks the
+subtotal before premium status. The second checks `premium` first, so `and`
+skips the comparison for ordinary customers. With the current compiler:
+
+| Whole example | Original fuel | Subtotal first | Premium first |
+| --- | ---: | ---: | ---: |
+| ordinary delivery | 21 | 27 | 24 |
+| free for large orders | 21 | 22 | 22 |
+
+The first review exits 1 without an approval. In `contract.costs.results`,
+`ordinary delivery` lists `fuel` in `exceeded`. The second passes: 24 is
+within 15% of 21. A 14% allowance would fail. These are operation counts,
+not timings or a promise about all baskets.
+
+- Specify each limit at most once after any definitions. Use a non-negative
+  whole percentage with a `%` suffix. `0%` allows no increase. From zero
+  copied slots, **any** positive count exceeds a relative limit. Limits do
+  not replace the required value clauses or change the runtime fuel budget.
+- `compare`, `review` and `apply` use the [same comparison as `slop costs`](reference.md#compare-example-costs),
+  restricted to named examples that reference the target directly or through
+  callers in each revision. `slop costs` itself covers the entire project.
+  Reference analysis is static: a branch might never call the target at
+  runtime. Write examples that exercise the work you care about.
+- At least one affected assertion must pass unchanged on both sides. Removing
+  one, disconnecting its caller, editing its expression or failing it blocks
+  approval. A new passing example cannot replace a baseline. Limits apply to
+  **each** comparable example, not an average. All candidate examples still
+  have to pass, including unrelated ones.
+- `contract.costs` is separate from sampled value evidence. It measures
+  complete example assertions, not generated inputs, `.change` predicates or
+  exported JS calls. Without `limit` it is absent. For hotspot locations use
+  `slop test FILE --fuel --json` or `slop costs BEFORE AFTER`.
+
 ## Name an input calculation
 
 [Checkout](../changebench/checkout.change) can define eligibility from the
@@ -104,7 +157,8 @@ request also specifies those, net, total and a price ceiling.
 
 ## What is checked
 
-- One `change <function>` root, optional definitions, optionally `preserve rejection-policy` and
+- One `change <function>` root, optional definitions, optional limits, optional
+  `preserve rejection-policy` and
   1–32 value clauses. The target must match the exported function selected by
   `compare`, `review` or `apply`. Put `--change <request>` last, after the
   approval on `apply`. Without it, ordinary review semantics are unchanged.

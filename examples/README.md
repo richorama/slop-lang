@@ -10,6 +10,7 @@ is in **whole pennies**. No app stores data or calls an external service.
 | [Bus fares](fares.slop) | `fare 16 400` | An adult fare is 250p, but only 200p remains before the daily cap. Try age 15. |
 | [Bank transfer](banking.slop) | Two accounts and an amount | Move 300p from A to B. Try an overdraft. The original records never change. |
 | [Delivery challenge](delivery.slop) | `fee true 3000` | The original returns `Ok 499`. The [request](premium.change) requires `Ok 0`. Try the [solution expression](premium.expr). |
+| [Same offer, less work](premium-budget.change) | Same delivery rule | Both [subtotal first](premium-slow.expr) and [premium first](premium.expr) meet the business rules. Only one stays within the [fuel budget](../design/changes.md#put-a-budget-on-an-edit). |
 | [Latency alerts](alerts.slop) | [Recorded events](alerts.json) | CLI only. Replay batches and threshold changes, reporting only slow responses. |
 | [Checkout package](commerce/checkout.slop) | A cart, tax, voucher and delivery flags | CLI only. Follow the call from checkout to pricing and shipping with `slop demo`. |
 

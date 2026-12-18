@@ -106,10 +106,18 @@ trees and rejects a deliberate semantic error in every compiler module.
 
 **Implemented:** [`slop costs`](reference.md#compare-example-costs) matches
 unchanged assertions across two revisions, reports ticks, copies and hotspots,
-and accepts optional per-example percentage limits. Keep the cost decision
-separate from `.change` rules: one measures whole examples, the other checks
-behaviour on paired function inputs. A cost increase is evidence, not
-automatically a broken business rule.
+and accepts optional per-example percentage limits. A [`.change` request](changes.md#put-a-budget-on-an-edit)
+can now opt into those limits for affected examples. Keep the two kinds of
+evidence separate in the report: whole assertions for cost, paired function
+inputs for behaviour. Without a limit, higher cost alone never blocks review.
+
+**What the delivery exercise taught us:** moving a Boolean check ahead of an
+integer comparison saved three ticks on the ordinary order and none on the
+large one. Both versions met every value clause. Conversely, removing the
+call from a helper could look like a great optimisation while leaving an
+assertion untouched. Losing a reference path now counts as losing that
+baseline. Static references still don't establish which branches ran; include
+small *and* large workloads before drawing conclusions about scaling.
 
 **Next tooling experiments:**
 

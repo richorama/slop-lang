@@ -25,6 +25,10 @@ with your usual static HTTP server, not `file://`. Rebuild after edits.
   module, against the fixed `premium.change` tab. Try changing `5000` to `3000`.
   Both examples pass, but ordinary orders get a discount. **Load solution**
   replaces the current draft with the shipped edit. **Reset** restores the original.
+- [**Same offer, less work**](http://127.0.0.1:4173/#budget) starts with a
+  correct but over-budget solution. The baseline is still the original delivery
+  rule. Swap the operands of `and` and watch the fuel count for ordinary
+  delivery. [How the cost limits work](../design/changes.md#put-a-budget-on-an-edit).
 - **Lessons** and **Apps** are independent. Choose a program from the picker.
   Use **Calculate** to run new app inputs against your current source. A rejected
   transaction (`Err`) is an ordinary result. The input form assumes the original
@@ -64,7 +68,7 @@ when the source repository is private. No npm publication is involved.
 [the examples](../examples/README.md). The six lesson sections use a heading,
 intro, `slop` fence and `**Try:**` line. The last module and the `change`
 fence must match the CLI fixtures. `npm test` builds the site, executes all
-lessons and apps under Node, and compares the challenge with CLI results.
+lessons and apps under Node, and compares both challenges with CLI results.
 It doesn't simulate a DOM. For a browser smoke test, check the missing offer,
 load the solution (3 changed fees on 32 inputs), make a type error, follow its
 line link, reset, then try a zero-person bill split and a narrow viewport.

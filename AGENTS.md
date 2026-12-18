@@ -261,6 +261,14 @@ rejections, unexercised clauses or runtime failures block acceptance. For
 `--generated`, e.g. `[{"label":"five","args":[{"people":5,"member":true}]}]`.
 Add cases for every guard. Use synthetic data; reports include actual values.
 
+Optional `.change` lines `limit fuel-increase 15%` and `limit copy-increase 0%`
+apply per affected named example, not per generated input. Put them after any
+`define` blocks and keep at least one value clause. Inspect `contract.costs`
+for lost baselines and exceeded limits. Keep original example assertions intact;
+add representative workloads **before** starting the edit. For a runnable pair,
+review `premium-slow.expr` then `premium.expr` against `delivery.slop` with
+`--change premium-budget.change` (all in `examplesDir`).
+
 ## Headless state machines
 
 Export `init [] -> State`, `update [state: State, event: Event] -> State` and
