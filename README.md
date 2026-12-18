@@ -1,13 +1,19 @@
 # slop-lang
 
-**Catch the changes you didn’t ask for.**
+**Catch regressions even when your tests pass.**
 
-Slop is a typed language for business rules that people and coding agents
-maintain together. It runs the old and new code on the same inputs so you can
-see who gets a different price, who gets turned down, and whether that’s what
-you intended.
+Slop is a statically typed functional language with a **diff for behaviour**.
+It generates inputs, runs your code before and after a patch, and shows you
+which inputs produced different results.
 
-[Try it in your browser](#try-it-in-your-browser) · [Get the CLI](#try-the-developer-preview) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
+**Refactoring?** Use the old code as the expected answer. **Adding a feature?**
+Tell Slop which differences you intend. When it finds a regression, you get
+the input, both results and the rule that broke.
+
+Start with one function. Slop compiles to JavaScript modules with TypeScript
+declarations and source maps for browsers and Node.js.
+
+[Before and after](#before-and-after-one-refactor-two-diffs) · [Get the CLI](#try-the-developer-preview) · [Language and tools](#language-and-tools) · [Try the playground](#try-it-in-your-browser) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
 
 ## Hello, world!
 
@@ -24,8 +30,9 @@ example "Hello, world!"
   = (greet "world") "Hello, world!"
 ```
 
-`greet` returns a string. The `example` calls it and checks the result with
-`=`. With `slop` on your PATH, run:
+Read calls from the left: `(greet "world")` calls `greet` with one argument.
+`! pure` means the function returns a value without doing I/O. The named
+`example` checks that value with `=`. With `slop` on your PATH, run:
 
 ```console
 $ slop test hello.slop
@@ -33,59 +40,168 @@ pass: Hello, world!
 1 passed, 0 failed
 ```
 
-## A quick tour: who just got free delivery?
+## Before and after: one refactor, two diffs
 
-You ask your coding agent to lower the free delivery threshold from £50 to
-£30 **for premium customers only**. It changes `5000` to `3000` in the
-[delivery rule](examples/delivery.slop). Both existing examples pass.
+You ask a coding agent to “make this faster without changing the result”.
+How do you check that it did both?
 
-Here’s what changed for two customers with the same basket:
+**The code diff.** [`collect`](examples/pages.slop) joins pages of results
+into a single list. The old version copies everything collected so far each
+time it appends a page. The new version flattens the pages in one go.
 
-| £30 basket | Before | Agent’s edit | What you asked for |
-| --- | ---: | ---: | ---: |
-| Premium | £4.99 | Free | Free |
-| Standard | £4.99 | **Free** | £4.99 |
-
-### Make the request executable
-
-In Slop, the [change request](examples/premium.change) lives alongside the
-code. `preserve when not premium` says every standard customer should pay
-exactly what they paid before. `ensure` sets the new premium price. Amounts
-are in pence.
-
-```change
-change fee
-  preserve rejection-policy
-  preserve when not premium
-  preserve when < subtotal 3000
-  ensure when and premium (>= subtotal 3000)
-    = after 0
-  ensure <= after before
+```diff
+-    fold append [] pages
++    vec-flatten pages
 ```
 
-[`slop compare`](design/changes.md) generates inputs from the request and
-both versions of the code. It finds the £30 standard order even though the
-existing tests only cover £25 and £50. It also catches the opposite mistake:
-leave the code alone and the £30 premium order still costs £4.99 to deliver.
+**The change contract.** Put the two requirements in
+[`pages.change`](examples/pages.change): return the same values in the same
+order, and do at most twice the work when the input doubles.
 
-### Give your agent a smaller job
+```change
+change collect
+  preserve
+  expect scaling linear by pages
+```
 
-- **Find the right code.** [`slop context`](design/analysis.md) shows the
-  function, its types, its callers and the examples an edit could affect.
-- **Edit the calculation without rewriting the rules.** Slop separates
-  [`reject` from `accept`](design/decisions.md). The [structural editor](design/review.md)
-  can change the fee calculation while keeping the rule against negative
-  subtotals intact.
-- **Check the result in context.** [`slop demo`](#try-the-developer-preview)
-  shows how a correct delivery rule can still give the wrong price when
-  checkout passes the subtotal before discounts. A 1p voucher exposes the bug.
+**The behaviour diff.** `slop review` checks both versions on the
+[same four inputs](examples/pages.json) without modifying the source.
+Here are the results alongside the execution costs from `slop profile`:
 
-Slop compiles pure functions to JavaScript modules with TypeScript declarations.
-Run [the same rules in a browser or on Node.js](#one-build-browser-or-server).
-This is a developer preview. Generated checks give you concrete examples,
-not a proof of correctness.
+| Input | Output comparison | Work before | Work after |
+| ---: | :--- | ---: | ---: |
+| 4 pages | Identical | 45 | 15 |
+| 8 pages | Identical | 117 | 27 |
+| 16 pages | Identical | 357 | 51 |
+| 32 pages | Identical | 1,221 | 99 |
 
-[![Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richorama/slop-lang/actions/workflows/ci.yml) · [Sample apps](examples/README.md) · [Compiler reference](design/reference.md) · [Benchmarks](changebench/README.md)
+The last doubling took the original from 357 to 1,221. The replacement
+went from 51 to 99, just under twice the work. Both requirements pass on
+these inputs. Work is measured in **fuel** (execution ticks), not milliseconds.
+
+[Run this comparison](design/changes.md#check-how-work-grows) · [See a change that fails review](#when-the-output-should-change)
+
+## Language and tools
+
+### Why build this into a language?
+
+You can write a test harness that compares two versions of a function in
+any language. Slop gives you three things you’d otherwise have to arrange yourself:
+
+- **Repeatable calls.** Functions are pure. Time, randomness and external
+  data come in as arguments, so replaying a call needs no database or mock clock.
+- **Comparable results.** The tools use static types to construct inputs and
+  structural equality to compare entire results, including nested records and errors.
+- **Rules for one version or two.** A `requires` or `ensures` clause belongs to
+  a function and runs on each call. A `.change` file describes the relationship
+  between two revisions. It stays out of the shipped app.
+
+### The language at a glance
+
+| Language feature | What you can do with it |
+| --- | --- |
+| Immutable records, `with` and structural equality | [Transfer money](examples/banking.slop) and compare both accounts without mutating the originals. |
+| Enums, `Option`, `Result` and exhaustive `match` | Distinguish [a free ride from an invalid fare](examples/fares.slop) and handle every case. |
+| Named examples and function contracts | Keep tests beside the implementation and check invariants such as [accounting for every penny](examples/split.slop). |
+| `reject` and `accept` | [Separate validation from calculation](design/decisions.md). Let an agent replace the calculation through the structural editor without touching the rejection rules. |
+| Exact integers and [fixed-point helpers](examples/fixed.slop) | Calculate tax with explicit rounding. There are no floating-point numbers. |
+| Closures, immutable vectors, `map`, `filter`, `fold` and `vec-scan` | Transform batches of data and compute running totals. [Replay a stream of events](examples/alerts.slop) with `init`, `update` and `view`. |
+
+### What ships with the developer preview
+
+| Task | Tools |
+| --- | --- |
+| Write and check | [VS Code extension](editors/vscode/README.md), LSP diagnostics, `slop fmt`, incremental `slop watch DIR --test` and a [local browser playground](#try-it-in-your-browser). |
+| Plan an edit | [`slop context` and `slop impact`](#understand-a-change-before-editing) show source, types, callers and affected examples. `slop guide` bundles the [coding-agent specification](AGENTS.md). |
+| Review a change | [Compare packages](design/package-review.md) with `slop compare`, or [inspect, review and apply](design/review.md) a single expression against a specific source revision. |
+| Catch performance regressions | `slop profile` measures execution work. Set [budgets for work, vector copies and growth as inputs double](design/changes.md#put-a-budget-on-an-edit). |
+| Ship a rule | [Import a typed module](#embed-it-in-your-own-application) or generate a [browser UI and Node HTTP endpoint](#one-build-browser-or-server) from the same function. |
+
+**How far can you take it?** The [compiler written in Slop](bootstrap/README.md)
+rebuilds itself byte-for-byte across three generations on the bootstrap
+corpus. It implements a subset. The CLI still uses the TypeScript compiler.
+
+[Sample apps](examples/README.md) · [Compiler reference](design/reference.md) · [Language draft](spec.md) · [Benchmarks](changebench/README.md)
+
+## When the output should change
+
+For a refactor, you want the same answers. For a feature, you need to
+distinguish the change you asked for from a regression.
+
+Suppose you ask a coding agent to give premium customers free delivery on
+orders of £30 or more **after discounts**. It gets the shipping function
+right, but checkout passes the price **before** discounts. Both prices are
+integers. All five existing examples pass.
+
+Compare the delivery fees on [two premium orders](changebench/checkout.json)
+from `slop demo`. Both customers use a 1p voucher:
+
+| Basket | After voucher | Original fee | Agent’s edit | Corrected fee |
+| ---: | ---: | ---: | ---: | ---: |
+| £30.01 | £30.00 | £2.99 | Free | Free |
+| £30.00 | £29.99 | £2.99 | **Free** | £2.99 |
+
+**How did Slop know only the second row was wrong?** You wrote the offer as a
+[change contract](changebench/checkout.change) on the public checkout
+function. Here are the key lines, in pence:
+
+```change
+change checkout.quote
+  define net
+    - order.subtotal order.discount
+  define eligible
+    and order.premium (>= net 3000)
+
+  preserve when < net 3000
+  ensure when and eligible (not order.remote)
+    = after.delivery 0
+```
+
+`preserve` checks the **whole quote** below £30. You don't have to copy the
+old pricing algorithm into a test or even know that delivery used to cost
+£2.99. The old code supplies the expected answer. `ensure` requires free
+delivery on eligible orders outside remote areas.
+
+[`slop compare`](design/package-review.md) can replay orders you supply or
+generate inputs around boundaries in the code and the request. A failure gives
+you the input, both results and the violated clause. A pass covers the inputs
+checked, not every possible order. [See a case the generator missed.](#what-does-the-evidence-show)
+
+**Run it from the repository root** with Node.js 24: `npm ci && npm run demo`.
+The demo introduces the bug and fixes it on a temporary copy:
+
+```text
+PASS shipping.fee: local request and 5 application examples pass.
+FAIL checkout.quote: caller used subtotal instead of net (checkout.change:8).
+     3000p - 1p discount = 2999p: delivery changed from 299p to 0p.
+PASS Corrected caller: 7 clauses on 4 named and 256 generated orders.
+```
+
+## Try it in your browser
+
+Try a smaller version of the delivery problem: free delivery from £30 for
+**premium customers only**. From the source checkout with Node 24 and Python 3:
+
+```sh
+npm ci
+npm run playground
+```
+
+Open [localhost:4173](http://127.0.0.1:4173/). Change `5000` to `3000` and
+press **Run**. Both examples pass, but a standard customer gets free delivery.
+Choose **Load solution** to see the fix. It changes 3 fees on 32 generated inputs.
+[Read the full change request](design/changes.md).
+
+[![slop-lang playground showing two passing examples and a premium £30 basket that still costs 499p to deliver](web/playground.png)](web/README.md)
+
+| Choose | What you can do |
+| --- | --- |
+| [Challenge](design/changes.md) | Edit a delivery rule, compare revisions and inspect the generated JavaScript and types. |
+| [Lessons](learn.md) | Run six short programs, from prefix calls to records, pattern matching and contracts. |
+| [Apps](examples/README.md) | Split a bill, calculate a capped bus fare or transfer money between immutable accounts. |
+
+The compiler runs in a browser worker. No code upload or backend. See the
+[playground guide](web/README.md) for static hosting and GitHub Pages.
 
 ## Give a coding agent its first task
 
@@ -101,30 +217,6 @@ For agents that read project instructions, `slop guide > AGENTS.md` in a **new**
 project saves a copy. Don't overwrite existing instructions. `slop guide --json`
 provides `version`, `guide` and `examplesDir` without needing this checkout.
 
-## Try it in your browser
-
-From the source checkout with Node 24 and Python 3:
-
-```sh
-npm ci
-npm run playground
-```
-
-Open [localhost:4173](http://127.0.0.1:4173/). Change `5000` to `3000` and
-press **Run**. Read the counterexample, then **Load solution**. The fixed edit
-changes 3 fees on 32 generated inputs. Passing is sampled evidence, not proof.
-
-[![slop-lang playground showing two passing examples and a premium £30 basket that still costs 499p to deliver](web/playground.png)](web/README.md)
-
-| Choose | What you can do |
-| --- | --- |
-| [Challenge](design/changes.md) | Edit a delivery rule, compare revisions and inspect the generated JavaScript and types. |
-| [Lessons](learn.md) | Run six short programs, from prefix calls to records, pattern matching and contracts. |
-| [Apps](examples/README.md) | Split a bill, calculate a capped bus fare or transfer money between immutable accounts. |
-
-The compiler runs in a browser worker. No code upload or backend. See the
-[playground guide](web/README.md) for static hosting and GitHub Pages.
-
 ## Try the developer preview
 
 Download the [0.6.0 CLI archive](https://github.com/richorama/slop-lang/releases/download/v0.6.0/slop-lang-0.6.0.tgz)
@@ -138,30 +230,20 @@ npm install --offline --ignore-scripts --no-audit ./slop-lang-0.6.0.tgz
 ```
 
 No registry release or global install is required. `slop` and `slop-lang`
-are the same CLI. The demo works on a temporary copy and **expects** the
-middle check to fail:
-
-```text
-PASS shipping.fee: local request and 5 application examples pass.
-FAIL checkout.quote: caller used subtotal instead of net (checkout.change:8).
-     3000p - 1p discount = 2999p: delivery changed from 299p to 0p.
-PASS Corrected caller: 7 clauses on 4 named and 256 generated orders.
-```
+are the same CLI. The demo deliberately introduces a bug and then fixes it
+on a temporary copy. Expect `FAIL checkout.quote` followed by `PASS Corrected
+caller`. For the Hello World example, use `./node_modules/.bin/slop`
+instead of `slop` if the CLI isn't on your PATH.
 
 Run `slop guide` for the bundled [coding agent specification](AGENTS.md),
-`slop demo --json` for the witness, or `slop --help` for the command
-list. The installed package contains `examples/commerce` and the full
+`slop demo --json` for the failing input and both quotes, or `slop --help`
+for the command list. The installed package contains `examples/commerce` and the full
 [checkout request](changebench/checkout.change). Use only synthetic inputs:
 reports include actual values. **Passing is sampled evidence, not proof.**
 This is an experimental compiler for trusted local projects, not a sandbox.
 See [preview notes](CHANGELOG.md) for limits and compatibility.
 
 ## From source
-
-The CLI demo goes one step further. The local shipping rule is correct but
-checkout passes the **subtotal instead of the discounted price**. A 1p voucher
-on a £30 basket exposes the mistake. The [checkout contract](changebench/checkout.change)
-checks the caller, not just the function you edited.
 
 From the repository root or extracted source archive:
 
@@ -264,19 +346,7 @@ console.log(await slop.quote({ subtotal: 3500n, discount: 500n, tax: 600n,
 JS
 ```
 
-### Pick a workflow
-
-| I want to… | Start here |
-| --- | --- |
-| Learn the syntax and host types | [Tutorial](learn.md) · [Implemented subset and exit codes](design/reference.md) |
-| Separate rejection rules from the calculation | [Decision interfaces](design/decisions.md) · [Bank transfer](examples/banking.slop) |
-| Inspect, review and apply a single-file edit | [Structural editor](design/review.md) · [Generated inputs](design/review.md#generated-inputs) |
-| Require a behaviour change | [Executable change requests](design/changes.md) |
-| Get focused source or measure decision complexity | [Context and metrics](design/analysis.md) |
-| Find affected callers and compare two packages | [Package review walkthrough](design/package-review.md) |
-| Understand what's proposed but not implemented | [Language draft](spec.md) |
-
-### What does the evidence show?
+## What does the evidence show?
 
 `npm run changebench` runs two consecutive maintenance tasks with the same
 hand-written edits in strict TypeScript and slop-lang. The independent scorer
@@ -293,6 +363,10 @@ review workflow on known cases, **not** language superiority, agent productivity
 or a general detection rate. Read [ChangeBench](changebench/README.md) for the
 controls and [the other benchmarks](bench/README.md) for strict TypeScript
 baselines, mutation tests and generator comparisons.
+
+## Development
+
+[![Verify slop-lang](https://github.com/richorama/slop-lang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
 
 Run `npm test` for the compiler suite. [Build and verify the local archives](RELEASE.md)
 with `npm run preview`. Successful [CI runs on main](https://github.com/richorama/slop-lang/actions/workflows/ci.yml)
