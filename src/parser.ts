@@ -27,6 +27,8 @@ import { lex, type Token } from "./lexer.js";
 import type { BuildProfile } from "./profile.js";
 
 export interface ParseResult {
+  /** Angle operators consumed as type punctuation, not comparisons. */
+  typeAngles: ReadonlySet<Token>;
   cst: ModuleCst | null;
   lineIndex: LineIndex | null;
   text: string;
@@ -251,6 +253,8 @@ export function buildLogicalLines(
 }
 
 class Parser {
+  readonly typeAngles = new Set<Token>();
+
   constructor(
     private readonly file: string,
     private readonly profile: BuildProfile,
@@ -779,6 +783,8 @@ class Parser {
         this.err("E_SYNTAX", "Expected '>' closing Fn type", tokens[pos]?.span ?? tok.span);
         return null;
       }
+      this.typeAngles.add(tokens[start + 1]!);
+      this.typeAngles.add(tokens[pos]!);
       const endSpan = tokens[pos]!.span;
       pos += 1;
       return {
@@ -812,6 +818,8 @@ class Parser {
         this.err("E_SYNTAX", "Expected '>' closing generic type arguments", tokens[pos]?.span ?? tok.span);
         return null;
       }
+      this.typeAngles.add(tokens[start + 1]!);
+      this.typeAngles.add(tokens[pos]!);
       endSpan = tokens[pos]!.span;
       pos += 1;
     }
@@ -1978,12 +1986,13 @@ export function parseSource(file: string, bytes: Uint8Array, profile: BuildProfi
   const lexed = lex(file, bytes, profile);
   const diagnostics = [...lexed.diagnostics];
   if (diagnostics.length > 0 || !lexed.lineIndex) {
-    return { cst: null, lineIndex: lexed.lineIndex, text: lexed.text, diagnostics };
+    return { cst: null, typeAngles: new Set(), lineIndex: lexed.lineIndex, text: lexed.text, diagnostics };
   }
   const parser = new Parser(file, profile, diagnostics);
   const cst = parser.parseModule(lexed.tokens, lexed.trailingTrivia);
   return {
     cst: diagnostics.length === 0 ? cst : null,
+    typeAngles: parser.typeAngles,
     lineIndex: lexed.lineIndex,
     text: lexed.text,
     diagnostics,

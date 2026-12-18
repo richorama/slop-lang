@@ -25,6 +25,11 @@ and absolute `examplesDir` for working programs. No registry install needed.
 
 ## Changing existing programs
 
+- `slop fmt FILE` prints formatted Slop without modifying the file. Review
+  the output separately; never redirect over the input. `slop fmt FILE --check
+  --json` reports `changed: true` and exits 1 on style drift. Syntax errors
+  have diagnostics instead. Formatting does not check types or run examples.
+  Apply formatting before collecting revision-bound edit handles.
 - Start with `slop context FILE FUNCTION` or `slop context DIR MODULE.FUNCTION`.
   Read `target.source`, signature `types`, `callers`, dependency interfaces
   and potentially affected `examples`. To include an assertion, repeat with

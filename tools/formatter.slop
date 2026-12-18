@@ -1,0 +1,74 @@
+module formatter
+export Plan plan
+
+; One gap before each token, including the indentation before the first.
+; Never take the source spelling as input: the host keeps strings, names,
+; punctuation and comments verbatim. Only () and [] suspend block layout.
+record Plan
+  id "018f0000-0000-7000-8000-000000001101"
+  base: Int
+  depth: Int
+  gaps: Vec<Int>
+
+record Cursor
+  base: Int
+  depth: Int
+  previous: String
+  gap: Int
+
+defn spacing [s: Cursor, kind: String] -> Int ! pure
+  body
+    cond
+      case = s.previous ""
+        let levels = closing-depth s.depth kind
+          + s.base (* 2 levels)
+      case = kind "comment"
+        1
+      case or (= kind "close") (= kind "comma") (= kind "type-open") (= kind "type-close")
+        0
+      case or (= s.previous "open") (= s.previous "type-open")
+        0
+      else
+        1
+
+defn closing-depth [depth: Int, kind: String] -> Int ! pure
+  body
+    if = kind "close"
+      - depth 1
+      depth
+
+defn step [s: Cursor, kind: String] -> Cursor ! pure
+  body
+    let depth =
+      if = kind "open"
+        + s.depth 1
+        closing-depth s.depth kind
+      Cursor :base s.base :depth depth :previous kind :gap (spacing s kind)
+
+defn width [s: Cursor] -> Int ! pure
+  body
+    s.gap
+
+defn plan [base: Int, depth: Int, indent: Int, kinds: Vec<String>] -> Plan ! pure
+  id "018f0000-0000-7000-8000-000000001102"
+  body
+    let start =
+      if = depth 0
+        indent
+        base
+      let initial = Cursor :base start :depth depth :previous "" :gap 0
+        let states = vec-scan step initial kinds
+          match at states (- (length states) 1)
+            case Some last
+              Plan :base start :depth last.depth :gaps (map states width)
+            case None
+              Plan :base start :depth depth :gaps []
+
+example "type angles hug the type but comparisons are words"
+  = (plan 0 0 2 ["word", "type-open", "word", "type-close", "word", "word"]) (Plan :base 2 :depth 0 :gaps [2, 0, 0, 0, 1, 1])
+
+example "indent nested arguments from the logical line"
+  = (plan 4 2 11 ["word", "comma", "word", "close"]) (Plan :base 4 :depth 1 :gaps [8, 0, 1, 0])
+
+example "align the closing bracket and separate the trailing comment"
+  = (plan 4 1 15 ["close", "comment"]) (Plan :base 4 :depth 0 :gaps [4, 1])

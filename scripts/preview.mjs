@@ -19,7 +19,7 @@ const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encodi
 
 async function buildSource() {
   const allowed = ['LICENSE', 'package.json', 'package-lock.json', 'tsconfig.json', '.gitignore', '.github/workflows/ci.yml', '.github/workflows/pages.yml',
-    'README.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASE.md', 'spec.md', 'learn.md', 'scripts/preview.mjs', 'scripts/site.mjs',
+    'README.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASE.md', 'spec.md', 'learn.md', 'scripts/preview.mjs', 'scripts/site.mjs', 'scripts/formatter.mjs', 'tools/formatter.slop',
     'hosts/*.{html,mjs}', 'web/*.{md,html,css,js,png}', 'examples/README.md', 'test/playground.test.mjs',
     'src/*.ts', 'test/*.test.ts', 'design/*.md', 'design/decisions.test.ts', 'design/tsconfig.json',
     'bootstrap/*.{md,slop,mjs,json}', 'bench/*.{md,mts,mjs}', 'changebench/**/*.{md,mts,mjs,change,expr,json}', 'examples/**/*.{slop,change,expr,json}'];
@@ -64,6 +64,8 @@ async function smokeTest() {
   assert.equal(guide.version, pkg.version);
   assert.equal(guide.guide, await fs.readFile(path.join(source, 'AGENTS.md'), 'utf8'));
   assert.equal(guide.examplesDir, path.join(installed, 'examples'));
+  await fs.writeFile(path.join(app, 'draft.slop'), 'module   draft');
+  assert.equal(slop('fmt', 'draft.slop'), 'module draft\n');
   const example = name => path.join(guide.examplesDir, name);
   const profiled = JSON.parse(slop('profile', example('banking.slop'), 'transfer', example('transfers.json')));
   assert.ok(profiled.ok && profiled.results[0].fuel.phases.output > 0);

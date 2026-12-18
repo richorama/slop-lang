@@ -3,7 +3,7 @@
 slop-lang is a typed, functional Lisp targeting Node. This walkthrough uses draft
 0.5 of the [specification](../spec.md). The preview supports the pure
 examples, package imports and [single-file structural edits](review.md).
-Adapters, effects and formatting remain design proposals.
+Adapters and effects remain design proposals.
 
 The source style is intentionally light on brackets. It still reads into Lisp
 syntax trees: code has a regular data representation for static analysis and
@@ -37,7 +37,8 @@ another argument to its parent for ordinary applications, so the canonical
 That view is a compiler/tool representation, not a second style you must write.
 Use parentheses for a small inline group, as in the example's `= (...) [...]`.
 Otherwise, indentation shows the structure. Two spaces make one block level;
-the formatter can keep it canonical.
+[`slop fmt`](reference.md#format-one-module) preserves those levels and
+normalizes spacing within each line.
 Special forms have explicit block rules rather than behaving like ordinary
 calls. Source parentheses enclose calls, not arbitrary layout blocks:
 `doubled` names a function value, `(doubled [3])` calls it, and `(opening-account)`

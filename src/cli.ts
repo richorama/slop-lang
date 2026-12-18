@@ -8,6 +8,7 @@ import { makeDiagnostic, type Diagnostic } from "./diagnostics.js";
 import { apply, compare, EditError, inspect, review } from "./edit.js";
 import { MAX_LIMIT, SAMPLE_STRATEGIES, type SampleStrategy } from "./generate-samples.js";
 import { demo, describeDemo } from "./demo.js";
+import { formatSource } from "./format.js";
 import { context } from "./context.js";
 import { profileInvocations } from "./invocations.js";
 import { compareCosts, summarizeCosts } from "./costs.js";
@@ -33,6 +34,7 @@ function usageText(): string {
     `  slop-lang test <file|package-dir> [--fuel] [--json]\n` +
     `  slop-lang simulate <file|package-dir> <events.json> [--module NAME]  Stream JSON lines\n` +
     `  slop-lang check <file|package-dir> [--json]\n` +
+    `  slop-lang fmt <file> [--check] [--json]  Print formatted source or check without writing\n` +
     `  slop-lang build <file|package-dir> --out-dir <new-dir> [--app FUNCTION|MODULE.FUNCTION] [--json]\n` +
     `  slop-lang sexp-view <file> [--json]\n` +
     `Static analysis (JSON output):\n` +
@@ -212,6 +214,36 @@ async function main(argv: string[]): Promise<number> {
     });
     emitOutput(json, res, res.diagnostics, [...lines, `${res.passed} passed, ${res.failed} failed`].join("\n"));
     return res.exitCode;
+  }
+
+  if (cmd === "fmt") {
+    const file = filtered[1];
+    const check = filtered[2] === "--check";
+    if (!file || file.startsWith("--") || filtered.length !== (check ? 3 : 2)) {
+      const d = makeDiagnostic({ code: "E_IO", severity: "error", message: "Usage: slop-lang fmt <file> [--check] [--json]" });
+      emitOutput(json, { ok: false, diagnostics: [d] }, [d]);
+      return 2;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await readFile(file);
+    } catch {
+      const d = makeDiagnostic({ code: "E_IO", severity: "error", message: `Failed to read '${file}'` });
+      emitOutput(json, { ok: false, diagnostics: [d] }, [d]);
+      return 2;
+    }
+    const result = await formatSource(file, bytes);
+    if (!result.ok) {
+      emitOutput(json, result, result.diagnostics);
+      return result.diagnostics.some(d => d.code === "E_INTERNAL") ? 3 : 1;
+    }
+    if (check) {
+      const { changed } = result;
+      emitOutput(json, { ok: !changed, changed, diagnostics: [] }, [], `${changed ? "Would format" : "OK"} ${file}`);
+      return changed ? 1 : 0;
+    }
+    process.stdout.write(json ? JSON.stringify(result) + "\n" : result.source);
+    return 0;
   }
 
   if (cmd === "check") {

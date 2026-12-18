@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `slop fmt FILE` prints formatted source. `--check` detects style drift
+  without writing files. Slop plans spacing; the host reparses and checks
+  tokens, comments and block layout before returning output.
+
 - `slop profile` separates exported call fuel into input, execution and output.
   `--linear PARAM` and `expect scaling linear by PARAM` check execution work
   on doubled inputs. Try **Double the pages** in the playground.

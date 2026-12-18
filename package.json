@@ -9,7 +9,7 @@
     "slop": "./dist/src/cli.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/formatter.mjs",
     "bootstrap": "npm run build && node bootstrap/verify.mjs --emit",
     "bench:builders": "npm run build && node bench/builders.mjs",
     "bench:quotes": "npm run build && node bench/quotes.mjs",
@@ -35,6 +35,7 @@
   },
   "files": [
     "dist/src/*.js",
+    "dist/src/*.mjs",
     "hosts",
     "AGENTS.md",
     "examples",

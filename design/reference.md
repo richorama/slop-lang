@@ -43,6 +43,30 @@ not a replacement for the typechecker or the resource-bounded CLI.
 
 Under `--json`, structured diagnostics and results are emitted to `stdout`. `slop-lang check` is strictly static and never executes slop-lang code or writes build artifacts.
 
+## Format one module
+
+```sh
+slop fmt draft.slop > formatted.slop  # use a different output path
+slop fmt draft.slop --check --json    # CI: no source in the report
+```
+
+`fmt` never writes to the input. It parses a single file without loading
+imports, checking types or executing the program. `--json` returns `ok`,
+`diagnostics` and, on success, `changed` and `source`. `--check` omits
+`source` and exits 1 with `ok: false, changed: true` for style drift. A
+syntax or resource error returns diagnostics and no formatted text.
+
+The [spacing rules](../tools/formatter.slop) are written in Slop. They keep
+block indentation and existing line breaks within expressions, indent
+continuations two spaces per open `(` or `[`, and distinguish `Vec<Int>`
+from `< x y`. The host collapses runs of blank lines, removes outer blank
+lines and uses LF with a final newline. It reparses the output and verifies
+raw tokens, comments, line boundaries between tokens and block indentation.
+This is whitespace formatting, not line wrapping or invalid-layout repair.
+Each physical line gets a fresh standard Slop budget; very wide rows can hit
+`E_LIMIT`. Formatting changes byte spans and file revisions, so regenerate
+edit handles and approvals afterwards.
+
 ## App builds
 
 `slop build FILE --app FUNCTION --out-dir NEW_DIR` packages one exported
