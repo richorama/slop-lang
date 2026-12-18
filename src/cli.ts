@@ -9,6 +9,7 @@ import { apply, compare, EditError, inspect, review } from "./edit.js";
 import { MAX_LIMIT, SAMPLE_STRATEGIES, type SampleStrategy } from "./generate-samples.js";
 import { demo, describeDemo } from "./demo.js";
 import { context } from "./context.js";
+import { compareCosts, summarizeCosts } from "./costs.js";
 import { metrics } from "./metrics.js";
 import { impact } from "./impact.js";
 import { challenge } from "./challenge.js";
@@ -36,6 +37,8 @@ function usageText(): string {
     `Static analysis (JSON output):\n` +
     `  slop-lang metrics <file|package-dir> [--modules a,b] [--exclude a.fn,b.fn] [--summary]\n` +
     `  slop-lang context <file|package-dir> <function|module.function> [--depth N] [--max-bytes N] [--example LABEL]\n` +
+    `Example costs (JSON output):\n` +
+    `  slop-lang costs <before> <after> [--summary] [--max-fuel-increase PERCENT] [--max-copy-increase PERCENT]\n` +
     `Package review (JSON output):\n` +
     `  slop-lang impact <package-dir> <module.function>\n` +
     `  slop-lang compare <package-dir> <other-dir> <module.function> <samples.json|--generated> [--change <request>]\n` +
@@ -79,16 +82,16 @@ async function main(argv: string[]): Promise<number> {
     return result.ok ? 0 : 1;
   }
 
-  if (cmd === "metrics" || cmd === "context" || cmd === "impact" || cmd === "challenge" || cmd === "inspect" || cmd === "compare" || cmd === "review" || cmd === "apply") {
+  if (cmd === "costs" || cmd === "metrics" || cmd === "context" || cmd === "impact" || cmd === "challenge" || cmd === "inspect" || cmd === "compare" || cmd === "review" || cmd === "apply") {
     const args = filtered.slice(1);
-    const arity = { metrics: 1, context: 2, impact: 2, challenge: 2, inspect: 2, compare: 4, review: 5, apply: 6 };
+    const arity = { costs: 2, metrics: 1, context: 2, impact: 2, challenge: 2, inspect: 2, compare: 4, review: 5, apply: 6 };
     const analysis = new Map<string, string>();
-    if (cmd === "metrics" || cmd === "context") {
+    if (cmd === "metrics" || cmd === "context" || cmd === "costs") {
       const at = arity[cmd];
       while (args.length > at) {
         const flag = args[at]!, value = args[at + 1];
         if (analysis.has(flag)) break;
-        if (cmd === "metrics" && flag === "--summary") {
+        if ((cmd === "metrics" || cmd === "costs") && flag === "--summary") {
           analysis.set(flag, "true");
           args.splice(at, 1);
           continue;
@@ -96,6 +99,8 @@ async function main(argv: string[]): Promise<number> {
         if (value === undefined) break;
         if (cmd === "metrics") {
           if (!["--modules", "--exclude"].includes(flag) || value.split(",").includes("")) break;
+        } else if (cmd === "costs") {
+          if (!["--max-fuel-increase", "--max-copy-increase"].includes(flag) || !/^\d+$/.test(value) || !Number.isSafeInteger(+value)) break;
         } else if (flag !== "--example") {
           if (!["--depth", "--max-bytes"].includes(flag) || !/^\d+$/.test(value) || !Number.isSafeInteger(+value)) break;
           if (flag === "--depth" ? +value > 128 : +value === 0) break;
@@ -144,6 +149,14 @@ async function main(argv: string[]): Promise<number> {
         });
         process.stdout.write(JSON.stringify(report) + "\n");
         return 0;
+      }
+      if (cmd === "costs") {
+        const report = await compareCosts(file!, second!, {
+          fuel: analysis.has("--max-fuel-increase") ? Number(analysis.get("--max-fuel-increase")) : undefined,
+          vectorCopies: analysis.has("--max-copy-increase") ? Number(analysis.get("--max-copy-increase")) : undefined,
+        });
+        process.stdout.write(reviewJson(analysis.has("--summary") ? summarizeCosts(report) : report, 2) + "\n");
+        return report.ok ? 0 : 1;
       }
       const result = cmd === "challenge" ? await challenge(file!, second!, limit, strategy)
         : cmd === "impact" ? await impact(file!, second!)

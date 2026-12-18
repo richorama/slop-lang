@@ -14,7 +14,7 @@ export function runtimeFailure(error: unknown) {
 export interface FuelLocation { file: string; line: number; column: number }
 export interface Hotspot extends FuelLocation { ticks: number; vectorCopies: number; stack: FuelLocation[] }
 
-// Only test --fuel supplies a trace. Keep locations, not source text or values.
+// Only opt-in example measurements supply a trace. Keep locations, not source text or values.
 class FuelTrace {
   readonly stack: FuelLocation[] = [];
   private readonly sites = new Map<string, Hotspot>();

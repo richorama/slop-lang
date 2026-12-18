@@ -501,3 +501,19 @@ removed a long expression with many tokens. Scanning the revised seed now
 uses 957,059 internal ticks and passes through the public API. These are
 separate effects: the compiler is also the benchmark input. Keep a fixed
 input when comparing changes, and check the moving target independently.
+
+### Finding 21: an aggregate conceals changes in opposite directions
+
+Running `slop costs` on the `bootstrap/` packages at `6175abb` and `d9a47d2`
+compared 13 unchanged assertions. Nine had identical tick and copy counts.
+Two got cheaper (−16 and −15 ticks), two more expensive (+2 and +26).
+The net saving of three ticks hides both increases. A zero-percent fuel
+limit rejects this edit; a one-percent limit accepts it. Use per-example
+limits and review the reason for a cost increase before choosing a threshold.
+
+The package manifest excludes `probe.slop`; 13 is not the number of examples
+in the full self-hosting corpus. The full trace occupied 62,073 bytes versus
+2,822 for `--summary`. Start with the latter, then request source locations
+when investigating. Matching the assertion body catches changes such as
+shrinking an inline fixture; it cannot detect changes in an input builder
+called by that assertion. Keep input builders stable when benchmarking.

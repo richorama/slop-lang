@@ -189,3 +189,36 @@ additional fuel. It excludes map/filter/scan output, literals and boundary
 conversion. Failed preflights contribute zero. See the
 [self-hosting design review](self-hosting.md) for an example.
 Tracing does not change limits, test outcomes, or normal `test` output.
+
+## Compare example costs
+
+```sh
+slop costs before/ after/ --summary
+slop costs original.slop candidate.slop --max-fuel-increase 10 --max-copy-increase 0
+```
+
+Both inputs are checked and executed by the **same** compiler and profile.
+Use two files or package directories. Each example gets its own budget.
+The unit of measurement is the entire assertion, including setup, helpers,
+contracts and equality. This is not elapsed time or the cost of calling the
+exported JS facade. Pair it with `slop compare` for behavioural evidence.
+
+- Match by module and decoded label, not position. The expression from its
+  first to its last token must be byte-identical, including interior comments
+  and whitespace. A different assertion is `changed`, not an optimisation.
+  This check does not freeze the implementation of helper functions. Keep
+  benchmark inputs in the assertion or independently review their builders.
+- `compared` rows passed on both sides. `fuel` and `vectorCopies` give signed
+  `delta` (after minus before) and `percent` (null if the baseline is zero).
+  Both runs include the same counters and locations as `test --fuel`.
+  `changed`, `removed`, `added` and `failed` rows have no deltas. Never
+  interpret a partial `R_FUEL` count as the cost of finishing a run.
+- Exit 0 requires at least one comparison, coverage of every baseline
+  example, and passing runs including additions. Cost increases alone do not
+  fail unless a limit is given. Each limit is an inclusive, non-negative
+  whole percentage applied **per example**, without rounding or averaging.
+  From zero copies, any positive count exceeds a copy limit. `exceeded`
+  names the offending metrics. A failed check exits 1; incorrect usage exits 2.
+- JSON includes both revision hashes, the compiler version and profile.
+  `--summary` drops traces and omits compared rows with no change in either
+  metric, counting them as `unchanged`. It does not change the exit status.

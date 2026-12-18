@@ -475,8 +475,12 @@ export async function buildFile(
 }
 
 export async function runExamples(file: string, profile = DEFAULT_PROFILE, traceFuel = false) {
+  return runCheckedExamples(await checkProject(file, profile), profile, traceFuel);
+}
+
+// Keep the source spans, revision and executed IR from the same read.
+export async function runCheckedExamples(checked: Awaited<ReturnType<typeof checkProject>>, profile: BuildProfile, traceFuel: boolean) {
   const traceLimit = traceFuel ? profile.maxFuel : undefined;
-  const checked = await checkProject(file, profile);
   const first = checked.modules[0];
   const results = !checked.ok || !first ? [] : checked.isPackage
     ? await executePackageExamples(checked.modules, profile, traceLimit)

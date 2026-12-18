@@ -2,7 +2,7 @@
 
 **Design review, not a new language version.** The [field notes](../bootstrap/FINDINGS.md)
 record experiments as they happened. This document turns that evidence into
-priorities. Section 1 records the implemented experiments. Sections 2 and 3 are proposals.
+priorities. Sections 1 and 3 include implemented experiments; section 2 proposes a checker trial.
 
 The most useful question is not “what syntax would make a parser shorter?”
 It is “what should an agent be able to get right on the first try?” Two
@@ -104,16 +104,19 @@ failed when returning data through the public API. Neither is solved by
 adding more happy-path examples. The bootstrap now compares intermediate
 trees and rejects a deliberate semantic error in every compiler module.
 
-**Tooling proposals, in order:**
+**Implemented:** [`slop costs`](reference.md#compare-example-costs) matches
+unchanged assertions across two revisions, reports ticks, copies and hotspots,
+and accepts optional per-example percentage limits. Keep the cost decision
+separate from `.change` rules: one measures whole examples, the other checks
+behaviour on paired function inputs. A cost increase is evidence, not
+automatically a broken business rule.
 
-1. Compare the same named example on two revisions with the same profile.
-   Report fuel, copies and the most expensive locations separately from
-   behavioural changes. A cost regression is evidence, not automatically
-   a broken business rule.
-2. Profile the exported invocation, separating input validation, function
+**Next tooling experiments:**
+
+1. Profile the exported invocation, separating input validation, function
    work and output conversion. Do not imply `test --fuel` already measures
    that path. Use the same checked budget and report denied charges.
-3. Make negative fixtures reusable outside the compiler: start from a
+2. Make negative fixtures reusable outside the compiler: start from a
    passing file, apply one edit in a temporary copy, require the intended
    diagnostic code and location. Keep ill-typed code out of ordinary
    `example` blocks so a module always has one well-defined meaning.

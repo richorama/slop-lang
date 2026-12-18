@@ -184,6 +184,14 @@ but quadrupling copies suggests repeated prefix copying.
 On `R_FUEL`, `denied` gives the first unaffordable charge, not the total
 cost of completing the program. Each example gets a fresh 1,000,000 ticks.
 
+`slop costs BEFORE AFTER --summary` compares the same named examples in two
+files or packages under one profile. For a CI limit, add e.g.
+`--max-fuel-increase 10 --max-copy-increase 0` (whole percentages, per example).
+Without limits increases are reported, not rejected. Keep baseline examples
+unchanged: missing, edited or failing examples and zero comparisons fail the
+check. New examples must pass. Omit `--summary` for hotspots and denied charges.
+This measures complete assertions, not time or behavioural equivalence.
+
 ## Complete program: totals.slop
 
 ```slop
