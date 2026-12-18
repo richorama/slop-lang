@@ -1,0 +1,26 @@
+{
+  "name": "slop-lang",
+  "displayName": "Slop Language",
+  "description": "Slop diagnostics and document formatting using the local slop CLI",
+  "version": "0.6.0",
+  "publisher": "richorama",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.82.0" },
+  "main": "./extension.cjs",
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "languages": [{ "id": "slop", "aliases": ["Slop"], "extensions": [".slop"] }],
+    "configuration": {
+      "title": "Slop",
+      "properties": {
+        "slop.executable": {
+          "type": "string", "default": "slop", "scope": "machine",
+          "description": "Path to the Slop 0.6 CLI. Reload the window after changing."
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" }
+}

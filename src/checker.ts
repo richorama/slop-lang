@@ -463,6 +463,26 @@ type DeclEntry =
       span: ByteSpan;
     };
 
+// A unique single insertion, deletion, replacement or adjacent transposition.
+// Don't guess between similar names or spend unbounded time on suggestions.
+function hint(name: string, candidates: Iterable<string>): string {
+  if (name.length < 3 || name.length > 128) return "";
+  let found: string | undefined, count = 0;
+  for (const candidate of candidates) {
+    if (++count > 512) return "";
+    if (Math.abs(candidate.length - name.length) > 1 || candidate === name) continue;
+    const [a, b] = name.length <= candidate.length ? [name, candidate] : [candidate, name];
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const close = a.length !== b.length ? a.slice(i) === b.slice(i + 1)
+      : a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+    if (!close) continue;
+    if (found) return "";
+    found = candidate;
+  }
+  return found ? `. Did you mean '${found}'?` : "";
+}
+
 interface LocalBinding {
   varId: number;
   name: string;
@@ -523,7 +543,7 @@ export function checkModule(
       const symName = useDecl.names[i]!;
       const symSpan = useDecl.nameTokens[i]!.span;
       if (!extExportSet.has(symName)) {
-        err("E_NAME", `Module '${useDecl.moduleName}' does not export '${symName}'`, symSpan);
+        err("E_NAME", `Module '${useDecl.moduleName}' does not export '${symName}'${hint(symName, extExportSet)}`, symSpan);
         continue;
       }
       const existing = decls.get(symName);
@@ -1535,7 +1555,7 @@ export function checkModule(
           return null;
         }
 
-        err("E_NAME", `Unbound name '${expr.name}'`, expr.span, ctx.ownerId);
+        err("E_NAME", `Unbound name '${expr.name}'${hint(expr.name, env.keys())}`, expr.span, ctx.ownerId);
         return null;
       }
 
@@ -1563,7 +1583,7 @@ export function checkModule(
           }
           const expectedFieldType = fieldMap.get(fInit.name);
           if (!expectedFieldType) {
-            err("E_TYPE", `Unknown field ':${fInit.name}' for record '${def.name}'`, fInit.keywordToken.span, ctx.ownerId);
+            err("E_TYPE", `Unknown field ':${fInit.name}' for record '${def.name}'${hint(fInit.name, fieldMap.keys())}`, fInit.keywordToken.span, ctx.ownerId);
             ok = false;
             continue;
           }
@@ -1615,7 +1635,7 @@ export function checkModule(
         }
         const fieldDef = def.fields.find((f) => f.name === expr.fieldName);
         if (!fieldDef) {
-          err("E_TYPE", `Record '${def.name}' has no field ':${expr.fieldName}'`, expr.fieldToken.span, ctx.ownerId);
+          err("E_TYPE", `Record '${def.name}' has no field ':${expr.fieldName}'${hint(expr.fieldName, def.fields.map(f => f.name))}`, expr.fieldToken.span, ctx.ownerId);
           return null;
         }
         if (!unifyExpected(ctx, fieldDef.type, expected, expr.span, "Field type mismatch")) return null;
@@ -1656,7 +1676,7 @@ export function checkModule(
           }
           const ft = fieldMap.get(u.name);
           if (!ft) {
-            err("E_TYPE", `Record '${def.name}' has no field ':${u.name}'`, u.keywordToken.span, ctx.ownerId);
+            err("E_TYPE", `Record '${def.name}' has no field ':${u.name}'${hint(u.name, fieldMap.keys())}`, u.keywordToken.span, ctx.ownerId);
             ok = false;
             continue;
           }
@@ -2077,7 +2097,7 @@ export function checkModule(
         };
       }
 
-      err("E_NAME", `Unbound callee '${name}'`, expr.callee.span, ctx.ownerId);
+      err("E_NAME", `Unbound callee '${name}'${hint(name, decls.size > 512 ? [] : [...decls.values()].filter(d => d.kind === "Function").map(d => d.name))}`, expr.callee.span, ctx.ownerId);
       return null;
     }
 

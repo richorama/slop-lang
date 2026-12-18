@@ -33,6 +33,7 @@ function usageText(): string {
     `  slop-lang demo [--json]  Try a cross-module review on a temporary checkout\n` +
     `  slop-lang test <file|package-dir> [--fuel] [--json]\n` +
     `  slop-lang simulate <file|package-dir> <events.json> [--module NAME]  Stream JSON lines\n` +
+    `  slop-lang lsp [--stdio]  Serve editor diagnostics and formatting over stdio\n` +
     `  slop-lang watch <file|package-dir> [--test] [--json]  Check saves until interrupted\n` +
     `  slop-lang check <file|package-dir> [--json]\n` +
     `  slop-lang fmt <file> [--check] [--json]  Print formatted source or check without writing\n` +
@@ -70,6 +71,7 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const cmd = filtered[0];
+  if (cmd === "lsp" && (argv.length === 1 || (argv.length === 2 && argv[1] === "--stdio"))) return (await import("./lsp.js")).serve();
   if (filtered.length === 1 && (cmd === "--version" || cmd === "-v")) {
     process.stdout.write((json ? JSON.stringify({ ok: true, version: COMPILER_VERSION }) : COMPILER_VERSION) + "\n");
     return 0;

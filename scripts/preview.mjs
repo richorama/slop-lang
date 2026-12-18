@@ -19,6 +19,7 @@ const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encodi
 
 async function buildSource() {
   const allowed = ['LICENSE', 'package.json', 'package-lock.json', 'tsconfig.json', '.gitignore', '.github/workflows/ci.yml', '.github/workflows/pages.yml',
+    'ROADMAP.md', 'editors/vscode/*.{json,cjs,md}',
     'README.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASE.md', 'spec.md', 'learn.md', 'scripts/preview.mjs', 'scripts/site.mjs', 'scripts/formatter.mjs', 'tools/formatter.slop',
     'hosts/*.{html,mjs}', 'web/*.{md,html,css,js,png}', 'examples/README.md', 'test/playground.test.mjs',
     'src/*.ts', 'test/*.test.ts', 'design/*.md', 'design/decisions.test.ts', 'design/tsconfig.json',
@@ -30,6 +31,7 @@ async function buildSource() {
   run(temp, 'tar', '-xzf', path.join(artifacts, archive));
   console.log('Testing extracted source…');
   run(source, 'npm', 'ci', '--prefer-offline', '--no-audit', '--no-fund');
+  run(source, 'node', '--check', 'editors/vscode/extension.cjs');
   run(source, 'npm', 'run', 'typecheck');
   const suite = run(source, 'npm', 'test');
   console.log(suite.trim().split('\n').slice(-8).join('\n'));
@@ -60,6 +62,15 @@ async function smokeTest() {
   assert.equal(slop('--version').trim(), pkg.version);
   assert.equal(JSON.parse(run(app, 'node_modules/.bin/slop-lang', '--version', '--json')).version, pkg.version);
   assert.match(slop('--help'), /demo/);
+  const input = [{ id: 1, method: 'initialize', params: { capabilities: {} } },
+    { id: 2, method: 'shutdown' }, { method: 'exit' }].map(message => {
+    const json = JSON.stringify({ jsonrpc: '2.0', ...message });
+    return `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`;
+  }).join('');
+  const session = execFileSync(path.join(app, 'node_modules/.bin/slop'), ['lsp', '--stdio'],
+    { cwd: app, input, encoding: 'utf8', timeout: 10000 });
+  assert.match(session, /"documentFormattingProvider":true/);
+  assert.match(session, /"id":2,"result":null/);
   const guide = JSON.parse(slop('guide', '--json'));
   assert.equal(guide.version, pkg.version);
   assert.equal(guide.guide, await fs.readFile(path.join(source, 'AGENTS.md'), 'utf8'));

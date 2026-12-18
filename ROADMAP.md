@@ -7,7 +7,7 @@ A milestone is complete only with runnable evidence. Preserve 0.5 packages.
 - [x] Terminal: `watch` checks files/packages, optionally tests, survives bad
   saves, and offers machine-readable results. Measure incremental checking on
   the self-hosted compiler; compare cached results with clean checks.
-- [ ] Editor: helpful name diagnostics, stdio Language Server Protocol (LSP)
+- [x] Editor: helpful name diagnostics, stdio Language Server Protocol (LSP)
   diagnostics and formatting, and a local VS Code client. Test real messages.
 - [x] Language and tooling: exercise more Slop tooling in the self-hosted
   compiler, extend the pure library for practical use, and record findings.
