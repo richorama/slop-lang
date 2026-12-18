@@ -74,7 +74,8 @@ export async function checkArena({ locate, layout, parse, checkedParse }) {
   for (const s of ['f', '(f)', '((f) x)', '[]', '[[], [unit, true], (f x)]',
     'f (g \n ; 🌍\n  [1,\n2])', 'Point :x 3 :y (+ 1 2)', 'field (Point :x -1) :x', 'with p :x 2 :y [3, 4]',
     'f (field (with (Point :x 3) :x 4) :x) (Point :x (g))',
-    'f "🌍" -3 (g x.y) [false, unit] ; comment', 'f' + ' x'.repeat(512), nested(128)]) {
+    'f "🌍" -3 (g x.y) [false, unit] ; comment', 'f' + ' x'.repeat(1023),
+    'f' + ' (g x) y [1, 2] (P :x 3)'.repeat(96), nested(128)]) {
     const text = fixture(s);
     const ref = parseSource('inline.slop', Buffer.from(text), DEFAULT_PROFILE);
     assert.deepEqual(ref.diagnostics, [], s);
@@ -92,5 +93,5 @@ export async function checkArena({ locate, layout, parse, checkedParse }) {
     await compare(locate(text)[2], { nodes: [], root: -1n, error: code, ...range(span) }, s);
   }
   await compare([], { nodes: [], root: -1n, error: 'E_SYNTAX', 'start-byte': 0n, 'end-byte': 0n }, 'empty');
-  console.log('Arena: 512 arguments, 128 nested calls and malformed input checked');
+  console.log('Arena: 1,024 flat tokens, mixed siblings, 128 nested calls and malformed input checked');
 }

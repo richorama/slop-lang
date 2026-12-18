@@ -32,7 +32,7 @@ example "1400 rows"
 // Isolate width from scanning and facade conversion. Generate one name
 // token per character; only the number of siblings changes between probes.
 const arena = await readFile('bootstrap/arena.slop', 'utf8');
-const widths = [64, 128, 256, 512];
+const widths = [8, 32, 64, 128, 256, 512, 1024];
 const expressions = `
 defn name-token [text: String] -> Token ! pure
   body
@@ -94,13 +94,26 @@ async function measure(name, source, count) {
     console.log(`${label}: ${failureCode ?? outcome}, ${fuel.used}/${fuel.limit} ticks; ${fuel.vectorCopies} vector slots copied; hottest site ${hot.line}:${hot.column} (${hot.ticks} ticks)`);
   }
   if (!result.ok) process.exitCode = 1;
+  return new Map(result.results.map(r => [r.label, r.fuel]));
 }
 try {
   console.log(`Input: ${Buffer.byteLength(input)} bytes; compiler: ${Buffer.byteLength(compiler)} bytes`);
   await measure('seed', compiler + probes + locations, locations ? 5 : 3);
   await writeFile(join(dir, 'seed.slop'), compiler);
-  await measure('arena', arena + expressions, widths.length);
-  await measure('layout', layout + rows, heights.length * 2);
+  const parsed = await measure('arena', arena + expressions, widths.length);
+  const laidOut = await measure('layout', layout + rows, heights.length * 2);
+  // Allow small constant changes, but catch copying a growing prefix
+  // (or moving it into an uncounted but fuel-consuming traversal).
+  for (const n of widths) {
+    const fuel = parsed.get(`parse ${n} siblings`);
+    assert.ok(fuel.vectorCopies <= 4 * n, `parser copy regression at ${n}`);
+    assert.ok(fuel.used <= 500 + 350 * n, `parser fuel regression at ${n}`);
+  }
+  for (const n of heights) {
+    const fuel = laidOut.get(`layout ${n} continuations`);
+    assert.ok(fuel.vectorCopies <= 5 * n, `layout copy regression at ${n}`);
+    assert.ok(fuel.used <= 1000 + 190 * n, `layout fuel regression at ${n}`);
+  }
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

@@ -19,20 +19,29 @@ record Tree
   start-byte: Int
   end-byte: Int
 
-; Save the parent on opening a delimiter. Entries are never overwritten;
-; parent points back to the active frame, not necessarily the previous slot.
+; Opening a group remembers the first possible node ID. Only active
+; parents are saved. Width changes a count, not a growing list of IDs.
 record Frame
   first: Token
   close: String
-  parent: Int
+  base: Int
   depth: Int
-  ids: Vec<Int>
+  count: Int
   kind: String
   head: Token
   pending: Token
 
+; A subtree occupies [base, id] in postorder. Its direct children are
+; recovered after all token batches have been joined.
+record Draft
+  node: Node
+  id: Int
+  base: Int
+  count: Int
+
 record Read
-  nodes: Vec<Node>
+  next: Int
+  batch: Vec<Draft>
   saved: Vec<Frame>
   frame: Frame
   error: String
@@ -50,37 +59,38 @@ defn token [xs: Vec<Token>, i: Int] -> Token ! pure
       case None
         (empty)
 
-defn begin [first: Token, close: String, parent: Int, depth: Int] -> Frame ! pure
+defn begin [first: Token, close: String, base: Int, depth: Int] -> Frame ! pure
   body
-    let f = Frame :first first :close close :parent parent :depth depth :ids [] :kind "CallExpr" :head first :pending (empty)
+    let f = Frame :first first :close close :base base :depth depth :count 0 :kind "CallExpr" :head first :pending (empty)
       if = close "rbracket"
         form f "VectorExpr" first
         f
 
 defn form [f: Frame, kind: String, head: Token] -> Frame ! pure
   body
-    Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids [] :kind kind :head head :pending (empty)
+    Frame :first f.first :close f.close :base f.base :depth f.depth :count 0 :kind kind :head head :pending (empty)
 
-defn progress [f: Frame, ids: Vec<Int>, pending: Token] -> Frame ! pure
+defn progress [f: Frame, n: Int, pending: Token] -> Frame ! pure
   body
-    Frame :first f.first :close f.close :parent f.parent :depth f.depth :ids ids :kind f.kind :head f.head :pending pending
+    Frame :first f.first :close f.close :base f.base :depth f.depth :count n :kind f.kind :head f.head :pending pending
 
-defn resume [nodes: Vec<Node>, saved: Vec<Frame>, frame: Frame] -> Read ! pure
+defn resume [id: Int, batch: Vec<Draft>, saved: Vec<Frame>, frame: Frame] -> Read ! pure
   body
-    Read :nodes nodes :saved saved :frame frame :error "" :bad frame.first
+    Read :next (+ id (length batch)) :batch batch :saved saved :frame frame :error "" :bad frame.first
 
 defn fail [code: String, t: Token] -> Read ! pure
   body
-    Read :nodes [] :saved [] :frame (begin t "" -1 0) :error code :bad t
+    Read :next 0 :batch [] :saved [] :frame (begin t "" 0 0) :error code :bad t
 
-defn append [nodes: Vec<Node>, saved: Vec<Frame>, f: Frame, node: Node] -> Read ! pure
+; Each value produces one node, or a value followed by its FieldInit.
+defn append [d: Draft, saved: Vec<Frame>, f: Frame] -> Read ! pure
   body
-    let id = length nodes
-      let more = vec-push nodes node
-        if = f.pending.kind "keyword"
-          let pair = Node :kind "FieldInit" :raw f.pending.raw :start-byte f.pending.start-byte :end-byte node.end-byte :children [id]
-            resume (vec-push more pair) saved (progress f (vec-push f.ids (+ id 1)) (empty))
-          resume more saved (progress f (vec-push f.ids id) (empty))
+    let updated = progress f (+ f.count 1) (empty)
+      if = f.pending.kind "keyword"
+        let pair = Node :kind "FieldInit" :raw f.pending.raw :start-byte f.pending.start-byte :end-byte d.node.end-byte :children []
+          let wrapper = Draft :node pair :id (+ d.id 1) :base d.base :count 1
+            resume d.id [d, wrapper] saved updated
+        resume d.id [d] saved updated
 
 defn atom-kind [t: Token] -> String ! pure
   body
@@ -114,8 +124,8 @@ defn open [s: Read, t: Token, close: String] -> Read ! pure
   body
     if >= s.frame.depth 128
       fail "E_LIMIT" t
-      let child = begin t close (length s.saved) (+ s.frame.depth 1)
-        resume s.nodes (vec-push s.saved s.frame) child
+      let child = begin t close s.next (+ s.frame.depth 1)
+        resume s.next [] (vec-push s.saved s.frame) child
 
 defn spelling [f: Frame] -> String ! pure
   body
@@ -127,9 +137,10 @@ defn spelling [f: Frame] -> String ! pure
       else
         ""
 
-defn group [f: Frame, last: Token] -> Node ! pure
+defn group [f: Frame, last: Token, id: Int] -> Draft ! pure
   body
-    Node :kind f.kind :raw (spelling f) :start-byte f.first.start-byte :end-byte last.end-byte :children f.ids
+    let node = Node :kind f.kind :raw (spelling f) :start-byte f.first.start-byte :end-byte last.end-byte :children []
+      Draft :node node :id id :base f.base :count f.count
 
 ; A comma or a replacement key needs a value. A field selection needs only
 ; its target and key. The empty sentinel means the group is complete.
@@ -144,21 +155,21 @@ defn incomplete [f: Frame, last: Token] -> Token ! pure
           f.head
       case = f.pending.kind "keyword"
         f.pending
-      case and (= f.kind "WithExpr") (< (length f.ids) 2)
+      case and (= f.kind "WithExpr") (< f.count 2)
         f.head
-      case and (= f.kind "CallExpr") (= (length f.ids) 0)
+      case and (= f.kind "CallExpr") (= f.count 0)
         Token :kind "empty" :raw "()" :start-byte f.first.start-byte :end-byte last.end-byte :start-column f.first.start-column :end-column last.end-column
       else
         (empty)
 
 defn close-group [s: Read, t: Token, f: Frame] -> Read ! pure
   body
-    match at s.saved f.parent
+    match at s.saved (- f.depth 1)
       case Some parent
         let bad = incomplete f t
           if != bad.kind "end"
             problem bad
-            append s.nodes s.saved parent (group f t)
+            append (group f t s.next) (vec-slice s.saved 0 (- f.depth 1)) parent
       case None
         problem t
 
@@ -174,7 +185,7 @@ defn value [s: Read, t: Token] -> Read ! pure
           if = kind ""
             problem t
             let node = Node :kind kind :raw t.raw :start-byte t.start-byte :end-byte t.end-byte :children []
-              append s.nodes s.saved s.frame node
+              append (Draft :node node :id s.next :base s.next :count 0) s.saved s.frame
 
 ; One token of lookahead distinguishes a constructor from a normal callee
 ; before committing a RefExpr to the append-only node table.
@@ -182,20 +193,20 @@ defn head-name [s: Read, t: Token, next: Token] -> Read ! pure
   body
     cond
       case = t.raw "field"
-        resume s.nodes s.saved (form s.frame "FieldExpr" t)
+        resume s.next [] s.saved (form s.frame "FieldExpr" t)
       case = t.raw "with"
-        resume s.nodes s.saved (form s.frame "WithExpr" t)
+        resume s.next [] s.saved (form s.frame "WithExpr" t)
       case or (= t.raw "let") (= t.raw "if") (special t.raw)
         problem t
       case = next.kind "keyword"
-        resume s.nodes s.saved (form s.frame "RecordInitExpr" t)
+        resume s.next [] s.saved (form s.frame "RecordInitExpr" t)
       else
         value s t
 
 defn separator [s: Read, t: Token, kind: String] -> Read ! pure
   body
     if = t.kind kind
-      resume s.nodes s.saved (progress s.frame s.frame.ids t)
+      resume s.next [] s.saved (progress s.frame s.frame.count t)
       problem t
 
 defn step [s: Read, t: Token, next: Token] -> Read ! pure
@@ -207,14 +218,14 @@ defn step [s: Read, t: Token, next: Token] -> Read ! pure
         case = t.kind f.close
           close-group s t f
         case = f.kind "CallExpr"
-          if and (= (length f.ids) 0) (= t.kind "name")
+          if and (= f.count 0) (= t.kind "name")
             head-name s t next
             value s t
         case = f.kind "VectorExpr"
-          if or (= (length f.ids) 0) (= f.pending.kind "comma")
+          if or (= f.count 0) (= f.pending.kind "comma")
             value s t
             separator s t "comma"
-        case and (!= f.kind "RecordInitExpr") (= (length f.ids) 0)
+        case and (!= f.kind "RecordInitExpr") (= f.count 0)
           value s t
         case != f.pending.kind "keyword"
           separator s t "keyword"
@@ -237,34 +248,114 @@ defn reject [code: String, t: Token] -> Tree ! pure
   body
     Tree :nodes [] :root -1 :error code :start-byte t.start-byte :end-byte t.end-byte
 
-defn tree [nodes: Vec<Node>, first: Token, last: Token] -> Tree ! pure
+defn emitted [w: Window] -> Vec<Draft> ! pure
   body
-    Tree :nodes nodes :root (- (length nodes) 1) :error "" :start-byte first.start-byte :end-byte last.end-byte
+    w.state.batch
+
+; Direct child roots, right to left. Jump over each entire subtree.
+record Walk
+  drafts: Vec<Draft>
+  index: Int
+  id: Int
+  next: Int
+
+defn previous [w: Walk, slot: Draft] -> Walk ! pure
+  body
+    match at w.drafts w.next
+      case Some d
+        Walk :drafts w.drafts :index slot.id :id d.id :next (- d.base 1)
+      case None
+        w
+
+record Forward
+  backwards: Vec<Walk>
+  id: Int
+
+defn forward [s: Forward, slot: Walk] -> Forward ! pure
+  body
+    match at s.backwards (- (- (length s.backwards) 1) slot.index)
+      case Some w
+        Forward :backwards s.backwards :id w.id
+      case None
+        s
+
+defn child-id [s: Forward] -> Int ! pure
+  body
+    s.id
+
+defn draft-id [d: Draft] -> Int ! pure
+  body
+    d.id
+
+; Direct siblings with no descendants already have consecutive IDs.
+; Otherwise the first count drafts supply indices 0 .. count-1 for
+; the backward walk and its reversal. Never scan all descendants.
+defn children [xs: Vec<Draft>, d: Draft] -> Vec<Int> ! pure
+  body
+    cond
+      case = d.count 1
+        [(- d.id 1)]
+      case = (+ d.base d.count) d.id
+        map (vec-slice xs d.base d.id) draft-id
+      else
+        let start = Walk :drafts xs :index -1 :id -1 :next (- d.id 1)
+          let backwards = vec-scan previous start (vec-slice xs 0 d.count)
+            let initial = Forward :backwards backwards :id -1
+              map (vec-scan forward initial backwards) child-id
+
+record Built
+  drafts: Vec<Draft>
+  node: Node
+
+defn build [s: Built, d: Draft] -> Built ! pure
+  body
+    let n = d.node
+      if = d.count 0
+        Built :drafts s.drafts :node n
+        let node = Node :kind n.kind :raw n.raw :start-byte n.start-byte :end-byte n.end-byte :children (children s.drafts d)
+          Built :drafts s.drafts :node node
+
+defn built-node [s: Built] -> Node ! pure
+  body
+    s.node
+
+defn tree [states: Vec<Window>, tail: Vec<Draft>, first: Token, last: Token] -> Tree ! pure
+  body
+    let xs = vec-flatten (vec-push (map states emitted) tail)
+      match at xs 0
+        case Some initial
+          let nodes = map (vec-scan build (Built :drafts xs :node initial.node) xs) built-node
+            Tree :nodes nodes :root (- (length nodes) 1) :error "" :start-byte first.start-byte :end-byte last.end-byte
+        case None
+          reject "E_SYNTAX" first
 
 ; A bare singleton is a value; (f) is a zero-argument call.
 defn parse [xs: Vec<Token>] -> Tree ! pure
   id "018f0000-0000-7000-8000-000000000934"
   body
     let first = token xs 0
-      let initial = resume [] [] (begin first "" -1 0)
-        let w = fold advance (Window :state initial :current (empty)) xs
-          let s = step w.state w.current (empty)
-            finish s first w.current
+      let initial = resume 0 [] [] (begin first "" 0 0)
+        let states = vec-scan advance (Window :state initial :current (empty)) xs
+          match at states (- (length states) 1)
+            case Some w
+              finish states (step w.state w.current (empty)) first w.current
+            case None
+              reject "E_SYNTAX" first
 
-defn finish [s: Read, first: Token, last: Token] -> Tree ! pure
+defn finish [states: Vec<Window>, s: Read, first: Token, last: Token] -> Tree ! pure
   body
     cond
       case != s.error ""
         reject s.error s.bad
       case > s.frame.depth 0
         reject "E_SYNTAX" s.frame.first
-      case and (= s.frame.kind "CallExpr") (= (length s.frame.ids) 1)
-        tree s.nodes first last
+      case and (= s.frame.kind "CallExpr") (= s.frame.count 1)
+        tree states s.batch first last
       else
         let bad = incomplete s.frame last
           if != bad.kind "end"
             reject "E_SYNTAX" bad
-            tree (vec-push s.nodes (group s.frame last)) first last
+            tree states (vec-push s.batch (group s.frame last s.next)) first last
 
 example "a call includes its callee and covers the delimiters"
   let open-token = Token :kind "lparen" :raw "(" :start-byte 0 :end-byte 1 :start-column 1 :end-column 2

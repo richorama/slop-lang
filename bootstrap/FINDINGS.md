@@ -455,3 +455,34 @@ one part after handling operators and literals must be a name. Checking that
 before fetching and comparing the first part brought the internal probe to
 950,568 on the revised seed and the public call passed again. Keep testing
 both; the boundary cost is real even when all tokens have already been built.
+
+### Finding 19: storing a subtree boundary beats storing every prefix
+
+The old parser appended to two lists per name. In the new parser, frames
+remember a subtree's starting ID and a child count. A token emits zero to
+two drafts. For `P :x 1`, the integer and its `FieldInit` come out together.
+Finishing the top-level call adds one last node. Once flattened, the last
+child of node `i` is `i-1`; the previous sibling of child `c` is just before
+`c`'s subtree start. This walks mixed siblings without rescanning descendants.
+For contiguous children the IDs already lie in order in one slice. Closing
+a group also drops the saved parent, so stack copies depend on active depth
+(up to 128), not on how many groups appeared earlier in the file.
+
+The flat probe now copies **3N + 2** slots: N batch references to attach
+the tail, one draft when adding the root to the tail, N+1 flattened drafts
+and N slots to select the child range. This excludes new slots written by
+map/scan, so also check fuel. At 512 names fuel fell from 394,075 to 151,491;
+at 1,024, the old parser exhausted fuel, the new one used 302,531. The
+[full table](../design/self-hosting.md) includes short inputs. At eight
+names the extra pass **increases** ticks from 2,467 to 2,811. These are
+bounded internal probes. The tree oracle separately compares all ordered
+children, kinds, spellings and spans for 1,024 flat tokens and a mixture
+of calls, vectors, fields and atoms in both checked and standalone builds.
+
+**Language feedback:** `Walk` and `Forward` are a lot of ceremony to say
+“walk back this many steps, then reverse”. The first few drafts supply
+zero-based indices solely because the seed lacks indexed iteration.
+`Built` threads a read-only table through a scan because the seed cannot
+capture it in a callback. Try closure support and a small reusable reverse
+operation before inventing a builder API. A scan keeps intermediate records
+alive; the copy counter is not a measurement of peak memory.

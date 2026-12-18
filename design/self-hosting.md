@@ -2,7 +2,7 @@
 
 **Design review, not a new language version.** The [field notes](../bootstrap/FINDINGS.md)
 record experiments as they happened. This document turns that evidence into
-priorities. The copy counter and batch operations in section 1 are implemented.
+priorities. Section 1 records the implemented experiments. Sections 2 and 3 are proposals.
 
 The most useful question is not “what syntax would make a parser shorter?”
 It is “what should an agent be able to get right on the first try?” Two
@@ -32,19 +32,25 @@ is correct on small examples and runs out of fuel on larger ones.
 Run `npm run build && node bootstrap/measure.mjs`. The `parse N siblings`
 probe builds N name tokens, parses one flat application and checks its root.
 It includes token construction, not source scanning or facade validation.
-The new `slop test --fuel` [copy counter](reference.md#example-fuel) reports:
+The `slop test --fuel` [copy counter](reference.md#example-fuel) shows the
+trade-off between the original fold and the batched parser:
 
-| Name tokens | Fuel used | Existing vector slots copied |
-| ---: | ---: | ---: |
-| 64 | 20,891 | 4,096 |
-| 128 | 49,627 | 16,384 |
-| 256 | 131,675 | 65,536 |
-| 512 | 394,075 | 262,144 |
+| Name tokens | Old fuel | New fuel | Old copies | New copies |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2,467 | 2,811 | 64 | 26 |
+| 32 | 9,595 | 9,891 | 1,024 | 98 |
+| 64 | 20,891 | 19,331 | 4,096 | 194 |
+| 128 | 49,627 | 38,211 | 16,384 | 386 |
+| 256 | 131,675 | 75,971 | 65,536 | 770 |
+| 512 | 394,075 | 151,491 | 262,144 | 1,538 |
+| 1,024 | R_FUEL | 302,531 | incomplete | 3,074 |
 
-The child-ID list and node table each copy `0 + … + (N−1)` slots. Appending
-one final call node copies another N. Total: **N²**, even without recursion.
-This is why a stack-safe fold alone is not the fix. The counter measures
-logical slot copies, not bytes, retained memory or elapsed time.
+Previously the child-ID list and node table each copied `0 + … + (N−1)`
+slots. Appending one final call node copied another N. Total: **N²**.
+The new parser tracks a next ID and emits small batches, then resolves
+child IDs from the finished table. This costs more fuel for short calls,
+but copies **3N + 2** slots in this probe. The counter measures logical
+slot copies, not bytes, retained memory or elapsed time.
 
 **Implemented:** `vec-flatten` joins `Vec<Vec<T>>` in order. `vec-slice`
 selects a clamped half-open range. Layout now uses `vec-flatten (vec-slice
@@ -57,20 +63,17 @@ alternating empty and two IDs, a left fold ran out of fuel, a balanced join
 used 120,815 ticks and 22,528 copies, and `vec-flatten` used 20,486 ticks and
 2,048 copies. Each complete run checks the entire ordered result.
 
-**Important limitation:** flattening fixes an output made of finished chunks.
-It does not fix the two growing tables above. Test a second approach there:
-keep a running next ID and emit small per-token node batches, then flatten
-once. Measure child-ID appends separately. If that still grows quadratically,
-compare a persistent vector representation with a private, scoped builder.
-Do not silently mutate a vector just because the local binding looks dead:
-older versions can be captured in closures or saved parser frames.
+**Decision:** use batches for finished chunks. Do not change `vec-push`
+semantics or add public mutation. Flattening alone does not fix a growing
+accumulator: the parser also had to stop collecting child IDs as it read.
+The [field notes](../bootstrap/FINDINGS.md) explain the second pass and
+its costs. Regression probes bound copies **and** fuel so moving work to
+an uncounted traversal is not enough. The default limits are unchanged.
 
-**Decision gate:** compare 64–1,024 siblings, 2,048 continuations and a
-non-compiler batch workload. Preserve old snapshots, order, exact results,
-size failures, browser/Node agreement and the compiler fixed point. Require
-linear work for chunk joining, not merely a smaller fuel constant. Account
-for new copy paths in profiling; a lower counter from moving work outside
-its scope is not a speedup. Do not raise the default budget.
+**Next experiment:** try a general reverse operation and indexed iteration
+on the mixed-sibling path. Compare against supporting closures in the seed
+before expanding the language. Recheck short calls and measure retained
+storage, since `vec-scan` keeps state snapshots even when copying is cheap.
 
 ## 2. Prefer types over sentinels (try in Slop first)
 

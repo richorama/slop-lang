@@ -29,7 +29,7 @@ async function negativeChecks(dir, compiler, sources, modules) {
   const edits = {
     seed: ['+ c.byte (string-utf8-length raw)', '+ c.byte raw'],
     layout: [':parent (parent ids)', ':parent false'],
-    arena: ['(vec-push more pair)', '(vec-push more true)'],
+    arena: ['resume d.id [d, wrapper]', 'resume d.id [d, true]'],
     forms: ['inline pieces.tail', 'inline pieces.missing'],
     target: ['emit tree.nodes root', 'emit tree.nodes'],
     backend: ['render f.expr []', 'render f.expr [1]'],

@@ -167,6 +167,10 @@ JS
 
 Indices are zero-based Slop integers. Children precede their parent, in
 source order, so a later pass can compute results from left to right.
+The parser emits a batch of zero, one or two drafts per token, then joins
+them once. A draft records the first index of its subtree and the number
+of direct children. This lets the second pass skip whole nested subtrees
+while finding child IDs, rather than copying every earlier sibling on append.
 The first child of a call is its callee. `f` is a reference; `(f)` is a call.
 Atoms retain raw spelling, not decoded values. All byte ranges are half-open
 and relative to the original source. On failure `error` is a code, `root`
@@ -251,7 +255,9 @@ fixtures. The ordinary CLI remains the reference implementation.
 examples measure internal work; the exported functions also pay for boundary
 validation in the checked build. The probes isolate expression width and
 layout height from scanning. See the [field notes](FINDINGS.md) for the
-costs of immutable appends and the balanced join experiment.
+costs of immutable appends, balanced joins and the two-pass parser. The
+probes enforce linear copy and fuel ceilings for the measured widths and
+continuation heights.
 
 ## Whole programs
 
