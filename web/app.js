@@ -2,7 +2,7 @@ import { library } from './library.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code'), output = $('output');
-const groups = [[library.challenge, library.budget], library.lessons, library.apps];
+const groups = [[library.challenge, library.budget, library.scaling], library.lessons, library.apps];
 const names = ['Challenge', 'Lessons', 'Apps'];
 const drafts = new Map();
 let item, view, result, worker, timer;
@@ -44,7 +44,7 @@ function paint() {
   layer.replaceChildren();
   if (code.readOnly && view !== 'request') layer.textContent = text;
   else {
-    const tokens = /(;[^\n]*)|("(?:[^"\\\n]|\\.)*"|\b(?:true|false|\d+)\b)|\b([A-Z][\w-]*)\b|\b(?:module|export|defn|fn|pure|id|enum|record|example|if|let|with|match|case|cond|else|reject|accept|when|body|ensures|requires|change|preserve|ensure|define|limit)\b/g;
+    const tokens = /(;[^\n]*)|("(?:[^"\\\n]|\\.)*"|\b(?:true|false|\d+)\b)|\b([A-Z][\w-]*)\b|\b(?:module|export|defn|fn|pure|id|enum|record|example|if|let|with|match|case|cond|else|reject|accept|when|body|ensures|requires|change|preserve|ensure|define|limit|expect|scaling|linear|by)\b/g;
     let offset = 0;
     for (const match of text.matchAll(tokens)) {
       layer.append(text.slice(offset, match.index));
@@ -92,6 +92,10 @@ function reviewPanel(review) {
   for (const clause of review.clauses.filter(c => c.status !== 'passed')) {
     jump(section, `${item.requestName}:${clause.line} · ${clause.status}`, 'request', clause.line);
     if (clause.witness) {
+      if (review.scaling) {
+        add(section, 'p', `${clause.witness.label} · ${clause.witness.failureCode ?? 'The output changed.'}`, 'bad');
+        continue;
+      }
       const { args: [premium, subtotal], before, after, failureCode } = clause.witness;
       const expected = clause.kind === 'preserve' ? 'Expected no change'
         : lines[clause.line]?.trim() === '= after 0' ? 'Expected 0p' : lines[clause.line - 1].trim();
@@ -111,7 +115,16 @@ function reviewPanel(review) {
       add(section, 'p', `${row.ok ? '✓' : '✕'} ${row.label} · ${counts}`, row.ok ? 'small' : 'bad');
     }
   }
-  const info = details(section, `${review.sampled} generated inputs · ${review.counts.changedSuccess} changed fees`);
+  if (review.scaling) {
+    add(section, 'p', 'Execution fuel · at most 2× the previous row');
+    for (const point of review.scaling.points) {
+      const limit = point.ceiling === undefined ? '' : ` (limit ${point.ceiling})`;
+      const work = point.outcome === 'success' ? `${point.execution} ticks${limit} · ${point.vectorCopies} copies` : point.failureCode ?? point.outcome;
+      add(section, 'p', `${point.ok ? '✓' : '✕'} ${point.label} · ${work}`, point.ok ? 'small' : 'bad');
+    }
+  }
+  const info = details(section, review.scaling ? `${review.sampled} workloads · ${review.counts.changedSuccess} changed outputs`
+    : `${review.sampled} generated inputs · ${review.counts.changedSuccess} changed fees`);
   add(info, 'p', `Rejection policy: ${review.policy}`);
   for (const c of review.clauses) add(info, 'p', `Line ${c.line} · ${c.status} · ${c.checked} checked`);
   add(section, 'p', 'Compared with the original. Sampled evidence, not proof.', 'small');

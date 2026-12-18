@@ -98,3 +98,26 @@ test('budget challenge: CLI and browser distinguish two correct implementations 
     assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });
   }
 });
+
+test('doubling challenge: browser and CLI check both values and scaling on identical pages', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'slop-pages-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const candidate = join(dir, 'pages.slop');
+  const { scaling } = library;
+  for (const [source, correct, linear] of [
+    [scaling.source, true, false],
+    [scaling.fixed.replace('vec-flatten pages', '[1, 2, 3]'), false, true],
+    [scaling.fixed, true, true],
+  ]) {
+    await writeFile(candidate, source);
+    const cli = await compare('examples/pages.slop', candidate, 'collect', 'examples/pages.json', 'examples/pages.change');
+    const { review, examples, error } = await run(scaling, source, [], load);
+    assert.equal(error, undefined);
+    assert.ok(examples.every(e => e.outcome === 'pass'));
+    assert.equal(review.clauses[0].status === 'passed', correct);
+    assert.equal(review.scaling.ok, linear);
+    assert.equal(review.ok, correct && linear);
+    const { digest, ...contract } = cli.contract;
+    assert.deepEqual(review, { ...contract, sampled: cli.behaviour.sampled, counts: cli.behaviour.counts });
+  }
+});

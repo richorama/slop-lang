@@ -13,7 +13,7 @@ for (const file of ['index.html', 'style.css', 'app.js', 'worker.js', 'run.js'])
   await write(file, await read(`web/${file}`));
 }
 for (const name of ['lexer', 'parser', 'checker', 'diagnostics', 'ir', 'codegen', 'sourcemap', 'profile',
-  'change-core', 'cost-core', 'references', 'edit-error', 'sexp-view', 'behaviour', 'data', 'outcomes', 'generate-samples', 'relations']) {
+  'change-core', 'cost-core', 'references', 'edit-error', 'sexp-view', 'behaviour', 'scaling', 'data', 'outcomes', 'generate-samples', 'relations']) {
   const js = await read(`dist/src/${name}.js`);
   assert.doesNotMatch(js, /from "node:/);
   await write(`compiler/${name}.js`, js.replace(/^\/\/# sourceMappingURL=.*$/m, ''));
@@ -46,6 +46,13 @@ const budget = { id: 'budget', title: 'Same offer, less work', baseline: source,
   intro: 'The discount works, but one example takes too much work. Fuel counts runtime operations, not milliseconds.',
   prompt: 'Keep each example within 15% of the original delivery rule. Try changing the order of the two checks inside “and”.' };
 assert.ok(budget.request.startsWith(request));
+const pages = await read('examples/pages.slop');
+const scaling = { id: 'scaling', title: 'Double the pages', source: pages, target: 'collect',
+  fixed: pages.replace('fold append [] pages', (await read('examples/pages.expr')).trim()),
+  request: await read('examples/pages.change'), requestName: 'pages.change', samples: await read('examples/pages.json'),
+  intro: 'Combine pages in order. Each time the input doubles, the function should use at most twice as much fuel.',
+  prompt: 'The fold copies earlier pages again and again. Replace the body of collect with one call to vec-flatten.' };
+assert.notEqual(scaling.source, scaling.fixed);
 const apps = [
   { id: 'split', title: 'Split a bill', intro: 'Divide the bill fairly. Each person pays the base share; the first few pay one extra penny.',
     prompt: 'Try a 1p bill for three diners, or set the table size to zero.', fn: 'divide', fields: [['Bill (p)', 1000], ['People', 3]] },
@@ -56,5 +63,5 @@ const apps = [
     fields: [['From (p)', 1000], ['To (p)', 250], ['Move (p)', 300]] },
 ];
 for (const app of apps) app.source = await read(`examples/${app.id}.slop`);
-await write('library.js', `export const library = ${JSON.stringify({ challenge, budget, lessons, apps }, null, 2)};\n`);
-console.log(`Built dist/site: 2 challenges, ${lessons.length} lessons, ${apps.length} apps`);
+await write('library.js', `export const library = ${JSON.stringify({ challenge, budget, scaling, lessons, apps }, null, 2)};\n`);
+console.log(`Built dist/site: 3 challenges, ${lessons.length} lessons, ${apps.length} apps`);

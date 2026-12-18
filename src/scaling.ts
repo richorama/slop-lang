@@ -1,14 +1,10 @@
-import { isDeepStrictEqual } from "node:util";
-import type { Sample } from "./behaviour.js";
+import type { InvocationRow, Sample } from "./behaviour.js";
 import { EditError } from "./edit-error.js";
 import type { FunctionIr } from "./ir.js";
-import type { measureInvocation } from "./invocations.js";
-
-type Row = Awaited<ReturnType<typeof measureInvocation>>["row"];
 
 // A controlled workload, not a fitted complexity class. Refuse to compare
 // arbitrary neighbouring samples whose sizes, contents or other inputs vary.
-export function linearSeries(fn: FunctionIr, samples: Sample[], by?: string) {
+export function linearSeries(fn: FunctionIr, samples: Sample[], equal: (a: unknown, b: unknown) => boolean, by?: string) {
   const candidates = fn.params.filter(p => (by === undefined || p.name === by) &&
     (p.type.kind === "Vec" || p.type.kind === "String"));
   if (candidates.length !== 1) throw new EditError("Scaling needs one Vec or String parameter; select it by name");
@@ -24,7 +20,7 @@ export function linearSeries(fn: FunctionIr, samples: Sample[], by?: string) {
     if (prev) {
       const original = prev.args[axis];
       const doubled = typeof original === "string" ? original + original : (original as unknown[]).concat(original);
-      if (!args.every((arg, j) => isDeepStrictEqual(arg, j === axis ? doubled : prev.args[j]))) {
+      if (!args.every((arg, j) => equal(arg, j === axis ? doubled : prev.args[j]))) {
         throw new EditError(`Sample ${label} must repeat ${param.name} twice and hold other arguments fixed`);
       }
     }
@@ -32,7 +28,7 @@ export function linearSeries(fn: FunctionIr, samples: Sample[], by?: string) {
     if (!size) throw new EditError(`Empty scaling input in sample ${label}`);
     return size;
   });
-  return (rows: Row[]) => {
+  return (rows: InvocationRow[]) => {
     if (rows.length !== samples.length) throw new EditError("Incomplete scaling evidence");
     const points = rows.map((row, i) => {
       const prev = rows[i - 1];

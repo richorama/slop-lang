@@ -29,6 +29,10 @@ with your usual static HTTP server, not `file://`. Rebuild after edits.
   correct but over-budget solution. The baseline is still the original delivery
   rule. Swap the operands of `and` and watch the fuel count for ordinary
   delivery. [How the cost limits work](../design/changes.md#put-a-budget-on-an-edit).
+- [**Double the pages**](http://127.0.0.1:4173/#scaling) compares the output
+  and execution fuel of `collect` on four fixed workloads. Try `vec-flatten pages`
+  and then `[1, 2, 3]`. Both pass the named example and scaling check; only
+  the first [preserves the output](../design/changes.md#check-how-work-grows).
 - **Lessons** and **Apps** are independent. Choose a program from the picker.
   Use **Calculate** to run new app inputs against your current source. A rejected
   transaction (`Err`) is an ordinary result. The input form assumes the original
@@ -54,7 +58,7 @@ not run on pushes, pull requests or local builds. After reviewing the release:
 2. Open **Actions → Publish playground → Run workflow**. Choose the reviewed
    branch. Approve the `github-pages` environment if prompted.
 3. Open the deployment URL reported by the workflow. Check `#delivery`,
-   `#lesson-prices`, `#split`, `#fares` and `#banking`. Links and module
+   `#budget`, `#scaling`, `#lesson-prices`, `#split`, `#fares` and `#banking`. Links and module
    imports are relative, including on `https://OWNER.github.io/slop-lang/`.
 4. Add the actual URL to the [project README](../README.md) once it is live.
 
