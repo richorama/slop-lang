@@ -82,7 +82,12 @@ export function makeDiagnostic(input: Diagnostic): Diagnostic {
   return out;
 }
 
+const CHECKPOINT_BYTES = 128;
+
 export class LineIndex {
+  // Each entry starts at the scalar on or immediately before a byte boundary.
+  // Wide rows otherwise rescan the same prefix for each token's two locations.
+  private readonly checkpoints: { byte: number; utf16: number; column: number }[] = [];
   private readonly lineStartBytes: number[] = [0];
   private readonly lineStartUtf16: number[] = [0];
   readonly text: string;
@@ -93,23 +98,22 @@ export class LineIndex {
     this.byteLength = bytes.length;
 
     let byteOffset = 0;
-    let utf16Offset = 0;
+    let utf16Offset = 0, column = 1;
+    let next = CHECKPOINT_BYTES;
     while (utf16Offset < text.length) {
       const cp = text.codePointAt(utf16Offset)!;
-      const utf16Len = cp > 0xffff ? 2 : 1;
       const utf8Len = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
-      if (cp === 0x0d /* \r */ && text.charCodeAt(utf16Offset + 1) === 0x0a /* \n */) {
-        byteOffset += 2;
-        utf16Offset += 2;
-        this.lineStartBytes.push(byteOffset);
-        this.lineStartUtf16.push(utf16Offset);
-        continue;
+      if (byteOffset + utf8Len >= next) {
+        this.checkpoints.push({ byte: byteOffset, utf16: utf16Offset, column });
+        next += CHECKPOINT_BYTES;
       }
       byteOffset += utf8Len;
-      utf16Offset += utf16Len;
-      if (cp === 0x0a /* \n */) {
+      utf16Offset += cp > 0xffff ? 2 : 1;
+      column++;
+      if (cp === 0x0a /* LF ends both LF and CRLF */) {
         this.lineStartBytes.push(byteOffset);
         this.lineStartUtf16.push(utf16Offset);
+        column = 1;
       }
     }
   }
@@ -131,7 +135,14 @@ export class LineIndex {
     let byteCursor = this.lineStartBytes[lineIdx]!;
     let utf16Cursor = this.lineStartUtf16[lineIdx]!;
     let scalarCol = 1;
-    let utf16Col = 0;
+    const bucket = Math.floor(clamped / CHECKPOINT_BYTES);
+    const point = bucket > 0 ? this.checkpoints[bucket - 1] : undefined;
+    if (point && point.byte >= byteCursor) {
+      byteCursor = point.byte;
+      utf16Cursor = point.utf16;
+      scalarCol = point.column;
+    }
+    let utf16Col = utf16Cursor - this.lineStartUtf16[lineIdx]!;
 
     while (byteCursor < clamped && utf16Cursor < this.text.length) {
       const cp = this.text.codePointAt(utf16Cursor)!;

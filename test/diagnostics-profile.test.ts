@@ -64,3 +64,19 @@ test("DEFAULT_PROFILE validates cleanly and invalid profiles are rejected", () =
   const hugeIntBits: BuildProfile = { ...DEFAULT_PROFILE, maxIntBits: 1_000_000_000 };
   assert.throws(() => validateProfile(hugeIntBits), /maxIntBits/);
 });
+
+test("LineIndex checkpoints preserve scalar and UTF-16 columns across wide rows and CRLF", () => {
+  const text = "a".repeat(127) + "🌱" + "é中😀a".repeat(90) + "\r\n" + "y".repeat(510) + "\n🌍";
+  const index = new LineIndex(Buffer.from(text), text);
+  const expected = [{ line: 1, column: 1, utf16Column: 0 }];
+  for (const c of text) {
+    const { line, column, utf16Column } = expected.at(-1)!;
+    const pos = c === "\n" ? { line: line + 1, column: 1, utf16Column: 0 }
+      : { line, column: column + 1, utf16Column: utf16Column + c.length };
+    // Interior byte positions round forward to the next scalar boundary.
+    for (let i = 0; i < Buffer.byteLength(c); i++) expected.push(pos);
+  }
+  for (let i = expected.length - 1; i >= 0; i--) assert.deepEqual(index.positionAtByte(i), expected[i]);
+  const exact = "x".repeat(1024);
+  assert.deepEqual(new LineIndex(Buffer.from(exact), exact).positionAtByte(2048), { line: 1, column: 1025, utf16Column: 1024 });
+});
