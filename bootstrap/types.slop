@@ -1,0 +1,123 @@
+module types
+use forms [word]
+export Type parse-type parts outer unary binary param merge compatible failed index-of
+
+; Type spellings are canonical within a checked module. Use a cursor to
+; keep commas in nested arguments from splitting the surrounding signature.
+record Type
+  id "018f0000-0000-7000-8000-000000000970"
+  text: String
+  next: Int
+
+defn index-of [xs: Vec<String>, s: String, i: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000971"
+  body
+    cond
+      case >= i (length xs)
+        -1
+      case = (word xs i) s
+        i
+      else
+        index-of xs s (+ i 1)
+
+defn failed [s: String] -> Bool ! pure
+  id "018f0000-0000-7000-8000-000000000972"
+  body
+    or (= s "E_TYPE") (= s "E_NAME") (= s "E_ARITY") (= s "E_MATCH") (= s "E_SYNTAX")
+
+defn unary [name: String, a: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000973"
+  body
+    if failed a
+      a
+      string-join [name, "<", a, ">"] ""
+
+defn binary [name: String, a: String, b: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000974"
+  body
+    cond
+      case failed a
+        a
+      case failed b
+        b
+      else
+        unary name (string-join [a, b] ",")
+
+defn scan [xs: Vec<String>, i: Int, depth: Int, s: String] -> Type ! pure
+  body
+    let t = word xs i
+      let next = + i 1
+        let more = string-append s t
+          cond
+            case = t ""
+              Type :text "E_SYNTAX" :next next
+            case = t "<"
+              scan xs next (+ depth 1) more
+            case and (= t ">") (= depth 1)
+              Type :text more :next next
+            case = t ">"
+              scan xs next (- depth 1) more
+            else
+              scan xs next depth more
+
+defn parse-type [xs: Vec<String>, i: Int] -> Type ! pure
+  id "018f0000-0000-7000-8000-000000000975"
+  body
+    let name = word xs i
+      if = (word xs (+ i 1)) "<"
+        scan xs (+ i 1) 0 name
+        Type :text name :next (+ i 1)
+
+defn split [xs: Vec<String>, i: Int, out: Vec<String>] -> Vec<String> ! pure
+  body
+    let t = word xs i
+      cond
+        case or (= t "") (= t ">")
+          out
+        case or (= t ",") (= t "[") (= t "]")
+          split xs (+ i 1) out
+        else
+          let ty = parse-type xs i
+            split xs ty.next (vec-push out ty.text)
+
+defn parts [s: String] -> Vec<String> ! pure
+  id "018f0000-0000-7000-8000-000000000976"
+  body
+    split (string-segments s "<>,[]") 2 []
+
+defn outer [s: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000977"
+  body
+    word (string-split s "<") 0
+
+defn param [s: String, i: Int] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000978"
+  body
+    word (parts s) i
+
+; '?' is the unobserved component of [], None, Ok or Err. It can fill
+; a hole but must never disguise a mismatch between two known components.
+defn merge [a: String, b: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000979"
+  body
+    cond
+      case or (failed a) (= b "?") (= a b)
+        a
+      case or (failed b) (= a "?")
+        b
+      case != (outer a) (outer b)
+        "E_TYPE"
+      case or (= (outer a) "Vec") (= (outer a) "Option")
+        unary (outer a) (merge (param a 0) (param b 0))
+      case = (outer a) "Result"
+        binary "Result" (merge (param a 0) (param b 0)) (merge (param a 1) (param b 1))
+      else
+        "E_TYPE"
+
+defn compatible [a: String, b: String] -> Bool ! pure
+  id "018f0000-0000-7000-8000-000000000980"
+  body
+    not (failed (merge a b))
+
+example "empty components do not hide nested mismatches"
+  and (= (merge "Result<Vec<?>,Bool>" "Result<Vec<Int>,?>") "Result<Vec<Int>,Bool>") (= (merge "Vec<Int>" "Vec<Bool>") "E_TYPE")

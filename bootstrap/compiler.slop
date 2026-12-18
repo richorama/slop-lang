@@ -1,9 +1,12 @@
 module compiler
 use seed [locate]
-use layout [layout]
-use forms [Program read-program]
+use layout [Layout layout]
+use forms [Program Decl Form read-program word]
 use backend [generate]
-export read-source compile
+use symbols [Scope collect root]
+use types [index-of]
+use check [Issue check-program]
+export read-source compile Batch compile-package
 
 defn read-source [text: String] -> Program ! pure
   id "018f0000-0000-7000-8000-000000000960"
@@ -16,7 +19,110 @@ defn read-source [text: String] -> Program ! pure
 defn compile [text: String] -> String ! pure
   id "018f0000-0000-7000-8000-000000000961"
   body
-    generate (read-source text)
+    build (read-source text) []
+
+defn build [p: Program, pool: Vec<Scope>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000962"
+  body
+    let issue = check-program p pool
+      if = issue.error ""
+        generate p
+        string-append "ERROR: " issue.error
+
+record Batch
+  id "018f0000-0000-7000-8000-000000000963"
+  names: Vec<String>
+  code: Vec<String>
+  index: Int
+  issue: Issue
+
+defn module-name [s: Scope] -> String ! pure
+  body
+    s.module-name
+
+defn ready [ds: Vec<Decl>, i: Int, done: Vec<String>] -> Bool ! pure
+  body
+    match at ds i
+      case Some d
+        let f = root d
+          if = f.kind "UseDecl"
+            and (>= (index-of done (word f.header 1) 0) 0) (ready ds (+ i 1) done)
+            true
+      case None
+        true
+
+; Visit any ready module, then retry unresolved imports. A pass without
+; progress means a missing dependency or a cycle. Preserve input order
+; for outputs and diagnostic indices, independent of dependency order.
+defn order [ps: Vec<Program>, names: Vec<String>, done: Vec<String>, i: Int, before: Int] -> Int ! pure
+  body
+    match at ps i
+      case Some p
+        let name = word names i
+          if and (< (index-of done name 0) 0) (ready p.decls 1 done)
+            order ps names (vec-push done name) (+ i 1) before
+            order ps names done (+ i 1) before
+      case None
+        cond
+          case = (length done) (length names)
+            -1
+          case = before (length done)
+            blocked names done 0
+          else
+            order ps names done 0 (length done)
+
+defn blocked [names: Vec<String>, done: Vec<String>, i: Int] -> Int ! pure
+  body
+    if or (>= i (length names)) (< (index-of done (word names i) 0) 0)
+      i
+      blocked names done (+ i 1)
+
+defn failure [i: Int, issue: Issue] -> Batch ! pure
+  body
+    Batch :names [] :code [] :index i :issue issue
+
+defn invalid [i: Int, name: String] -> Batch ! pure
+  body
+    failure i (Issue :error "E_NAME" :byte 0 :declaration name)
+
+defn validate [ps: Vec<Program>, pool: Vec<Scope>, names: Vec<String>, i: Int] -> Batch ! pure
+  body
+    match at ps i
+      case Some p
+        let name = word names i
+          let issue = check-program p pool
+            cond
+              case != issue.error ""
+                failure i issue
+              case != (index-of names name 0) i
+                invalid i name
+              else
+                validate ps pool names (+ i 1)
+      case None
+        let bad = order ps names [] 0 0
+          if >= bad 0
+            invalid bad (word names bad)
+            let ok = Issue :error "" :byte 0 :declaration ""
+              Batch :names names :code (map ps generate) :index -1 :issue ok
+
+defn compile-package [texts: Vec<String>] -> Batch ! pure
+  id "018f0000-0000-7000-8000-000000000964"
+  body
+    if = (length texts) 0
+      failure 0 (Issue :error "E_SYNTAX" :byte 0 :declaration "")
+      let ps = map texts read-source
+        let pool = map ps collect
+          validate ps pool (map pool module-name) 0
 
 example "failed layout never emits code"
   = (compile "  module bad") "ERROR: E_LAYOUT"
+
+example "an ill-typed body never emits code"
+  = (compile "module m\ndefn f [] -> Bool ! pure\n  body\n    + 1 2") "ERROR: E_TYPE"
+
+example "check all branches, not just the one selected at runtime"
+  = (compile "module m\nexample \"branch\"\n  if true\n    true\n    missing") "ERROR: E_NAME"
+
+example "bad second module discards the whole batch"
+  let batch = compile-package ["module good", "module bad\nexample \"not bool\"\n  42"]
+    and (= batch.code []) (= batch.index 1) (= batch.issue.error "E_TYPE")

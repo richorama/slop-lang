@@ -377,3 +377,45 @@ application, not call the result of `= x`. The callee and application share
 a start byte only for an unparenthesized call. Retaining a `parenthesized`
 flag would make that distinction explicit. Header spelling and byte offsets
 are already sufficient for the corpus, but not an ideal semantic IR.
+
+### Finding 15: successful compilation alone barely tests the checker
+
+The first static pass rejected four compiler files. The reference allows
+access to some types through imported signatures, but the new checker
+needs their definitions in scope to resolve field access. Explicit imports
+of `Tree`, `Layout` and `Type` made that dependency visible. This is a
+limitation of our checker, not a new rule for Slop. A real package checker
+needs a distinction between *names available in source* and *type definitions
+reachable through public interfaces*, keyed by their module of origin.
+
+After adding those imports every positive fixture passed. To rule out an
+ineffective checker we now break each compiler module independently: bad
+field types, a missing branch, arity errors, a wrong predicate and other
+semantic edits. The first run exposed `E_NAME` instead of `E_TYPE` for a
+missing dotted field. The checked build now agrees with the reference on
+all 12 mutations. This does not imply identical spans or diagnostic order.
+The next tooling opportunity is a first-class diagnostic fixture format:
+source edit, expected code, byte range and owner, with the original source
+required to pass before the mutation.
+
+### Finding 16: define 100% by a reproducible denominator
+
+The package-level fixed point covers **12/12 compiler modules**, the probe
+and nine example modules. The complete-tree oracle compared 376 roots,
+2,696 forms and 10,060 expression nodes at this milestone. Three independent
+output directories contained byte-identical JS for 22/22 inputs, and each
+ran all 34 named examples. Reversing the compiler manifest and excluding
+all unrelated examples produced the same compiler. `compile-package` now
+accepts source strings directly; the host no longer assembles a symbol pool.
+The original seed still only compiles a small subset. Its bootstrap and
+the self-hosted compiler's fixed point are separate tests.
+
+The checked runtime's default limits apply to the initial seed and ordinary
+reference tests. They do **not** apply to the generated standalone stages.
+The result says nothing about matching the reference's resource failures,
+complete diagnostics, malformed-input recovery, deployment facade, change
+contracts or CLI. Next: extend negative coverage to these boundaries before
+considering any switch of the default compiler. In particular the current
+checker uses strings for types and errors, and only checks simple pattern
+coverage. An interned type table and distinct error values would avoid
+string collisions, repeated parsing and ambiguous missing type information.

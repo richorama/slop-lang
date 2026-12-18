@@ -1,0 +1,265 @@
+module check
+use arena [Tree]
+use forms [Program Decl Form form word]
+use symbols [Scope Binding lookup root extend local signature collect link]
+use types [Type failed compatible merge index-of parse-type outer param parts]
+use calls [payload function-type]
+use infer [infer record-type]
+export Issue check-program
+
+record Issue
+  id "018f0000-0000-7000-8000-000000000997"
+  error: String
+  byte: Int
+  declaration: String
+
+defn child [xs: Vec<Form>, f: Form, i: Int] -> Form ! pure
+  body
+    match at f.children i
+      case Some id
+        form xs id
+      case None
+        form xs -1
+
+defn expect [actual: String, expected: String] -> String ! pure
+  body
+    cond
+      case failed actual
+        actual
+      case compatible actual expected
+        expected
+      else
+        "E_TYPE"
+
+defn params [s: Scope, b: Binding, i: Int] -> Scope ! pure
+  body
+    if = i (length b.keys)
+      s
+      params (extend s (local (word b.keys i) (word b.types i))) b (+ i 1)
+
+defn bind [s: Scope, h: Vec<String>, i: Int, ty: String] -> Scope ! pure
+  body
+    let t = word h i
+      cond
+        case failed ty
+          extend s (local "" ty)
+        case or (= t "") (= t ")")
+          if = ty ""
+            s
+            extend s (local "" "E_TYPE")
+        case = t "("
+          bind s h (+ i 1) ty
+        case = t "_"
+          s
+        case or (= t "true") (= t "false")
+          if = ty "Bool"
+            s
+            extend s (local "" "E_TYPE")
+        case or (= t "Some") (= t "None") (= t "Ok") (= t "Err") (> (length (string-split t ".")) 1)
+          bind s h (+ i 1) (payload s ty t)
+        else
+          extend s (local t ty)
+
+defn variants [s: Scope, ty: String] -> Vec<String> ! pure
+  body
+    let b = lookup s ty
+      cond
+        case = (outer ty) "Option"
+          ["Some", "None"]
+        case = (outer ty) "Result"
+          ["Ok", "Err"]
+        case = ty "Bool"
+          ["true", "false"]
+        else
+          b.keys
+
+defn matches [s: Scope, xs: Vec<Form>, f: Form, ty: String, i: Int, seen: Vec<String>, acc: String] -> String ! pure
+  body
+    let arm = child xs f i
+      let t = word arm.header 1
+        let segments = string-split t "."
+          let key = word segments (- (length segments) 1)
+            cond
+              case failed ty
+                ty
+              case failed acc
+                acc
+              case = i (length f.children)
+                if or (>= (index-of seen "_" 0) 0) (= (length seen) (length (variants s ty)))
+                  acc
+                  "E_MATCH"
+              case or (>= (index-of seen key 0) 0) (>= (index-of seen "_" 0) 0)
+                "E_MATCH"
+              else
+                let inner = bind s arm.header 1 ty
+                  let value = visit inner xs (child xs arm 0)
+                    matches s xs f ty (+ i 1) (vec-push seen key) (merge acc value)
+
+defn args [s: Scope, xs: Vec<Form>, f: Form, i: Int, out: Vec<String>] -> Vec<String> ! pure
+  body
+    if >= i (length f.children)
+      out
+      let t = visit s xs (child xs f i)
+        args s xs f (+ i 1) (vec-push out t)
+
+defn keys [xs: Vec<Form>, f: Form, i: Int, out: Vec<String>] -> Vec<String> ! pure
+  body
+    if >= i (length f.children)
+      out
+      let c = child xs f i
+        keys xs f (+ i 1) (vec-push out (word c.header 0))
+
+defn let-body [s: Scope, xs: Vec<Form>, f: Form, t: String, i: Int] -> String ! pure
+  body
+    let name = word (string-split (word f.header 1) ":") 0
+      if > (length f.header) 3
+        let annotation = parse-type f.header 2
+          let inner = extend s (local name (expect t annotation.text))
+            visit inner xs (child xs f i)
+        visit (extend s (local name t)) xs (child xs f i)
+
+defn visit [s: Scope, xs: Vec<Form>, f: Form] -> String ! pure
+  body
+    let k = f.kind
+      cond
+        case != s.error ""
+          s.error
+        case = k "Inline"
+          infer s f.expr []
+        case = k "CallExpr"
+          infer s f.expr (args s xs f 0 [])
+        case = k "RecordInitExpr"
+          record-type s (word f.header 0) (keys xs f 0 []) (args s xs f 0 []) false
+        case = k "WithExpr"
+          record-type s (infer s f.expr []) (keys xs f 0 []) (args s xs f 0 []) true
+        case = k "LetExpr"
+          if = f.expr.root -1
+            let-body s xs f (visit s xs (child xs f 0)) 1
+            let-body s xs f (infer s f.expr []) 0
+        case or (= k "IfExpr") (= k "CondCase")
+          let pred = expect (infer s f.expr []) "Bool"
+            if failed pred
+              pred
+              fold merge "?" (args s xs f 0 [])
+        case = k "CondExpr"
+          fold merge "?" (args s xs f 0 [])
+        case = k "MatchExpr"
+          matches s xs f (infer s f.expr []) 0 [] "?"
+        case = k "FnExpr"
+          let b = signature f.header 2 [] []
+            let t = visit (params s b 0) xs (child xs f 0)
+              if compatible t b.result-type
+                function-type b
+                expect t b.result-type
+        case or (= k "FieldInit") (= k "RequiresClause") (= k "EnsuresClause") (= k "RejectClause")
+          if = f.expr.root -1
+            visit s xs (child xs f 0)
+            infer s f.expr []
+        case or (= k "BodyClause") (= k "Else") (= k "ExampleDecl")
+          visit s xs (child xs f 0)
+        else
+          "E_SYNTAX"
+
+defn clause [s: Scope, xs: Vec<Form>, f: Form, ret: String] -> String ! pure
+  body
+    let t = word f.header 0
+      cond
+        case = t "id"
+          ""
+        case = t "body"
+          expect (visit s xs f) ret
+        case = t "ensures"
+          expect (visit (extend s (local "result" ret)) xs f) "Bool"
+        case = t "requires"
+          expect (visit s xs f) "Bool"
+        case != (outer ret) "Result"
+          "E_TYPE"
+        case = t "accept"
+          expect (visit s xs f) (param ret 0)
+        case != (payload s (param ret 1) (word f.header 1)) ""
+          "E_TYPE"
+        else
+          expect (visit s xs f) "Bool"
+
+defn clauses [s: Scope, xs: Vec<Form>, f: Form, ret: String, i: Int, rejects: Vec<String>] -> String ! pure
+  body
+    if = i (length f.children)
+      if and (> (length rejects) 0) (!= (length rejects) (length (variants s (param ret 1))))
+        "E_MATCH"
+        ""
+      let c = child xs f i
+        let ty = clause s xs c ret
+          let name = word c.header 1
+            cond
+              case failed ty
+                ty
+              case != c.kind "RejectClause"
+                clauses s xs f ret (+ i 1) rejects
+              case >= (index-of rejects name 0) 0
+                "E_MATCH"
+              else
+                clauses s xs f ret (+ i 1) (vec-push rejects name)
+
+defn known [s: Scope, t: String] -> Bool ! pure
+  body
+    let b = lookup s t
+      let name = outer t
+        cond
+          case or (= t "Int") (= t "Bool") (= t "String") (= t "Unit")
+            true
+          case or (= b.kind "RecordDecl") (= b.kind "EnumDecl")
+            true
+          case or (= name "Vec") (= name "Option")
+            and (= (length (parts t)) 1) (known s (param t 0))
+          case = name "Result"
+            and (= (length (parts t)) 2) (known s (param t 0)) (known s (param t 1))
+          case = name "Fn"
+            and (> (length (parts t)) 0) (valid-types s (parts t) 0 false)
+          else
+            false
+
+defn valid-types [s: Scope, ts: Vec<String>, i: Int, optional: Bool] -> Bool ! pure
+  body
+    let t = word ts i
+      if >= i (length ts)
+        true
+        and (or (and optional (= t "")) (known s t)) (valid-types s ts (+ i 1) optional)
+
+defn declaration [s: Scope, d: Decl, f: Form] -> String ! pure
+  body
+    let b = lookup s (word f.header 1)
+      cond
+        case = f.kind "ExampleDecl"
+          expect (visit s d.forms f) "Bool"
+        case or (= f.kind "RecordDecl") (= f.kind "EnumDecl") (= f.kind "DefnDecl")
+          cond
+            case not (valid-types s b.types 0 (= f.kind "EnumDecl"))
+              "E_NAME"
+            case != f.kind "DefnDecl"
+              ""
+            case not (known s b.result-type)
+              "E_NAME"
+            else
+              clauses (params s b 0) d.forms f b.result-type 0 []
+        else
+          ""
+
+defn traverse [s: Scope, ds: Vec<Decl>, i: Int] -> Issue ! pure
+  body
+    match at ds i
+      case Some d
+        let f = root d
+          let result-type = declaration s d f
+            if failed result-type
+              Issue :error result-type :byte f.start-byte :declaration (word f.header 1)
+              traverse s ds (+ i 1)
+      case None
+        Issue :error "" :byte 0 :declaration ""
+
+defn check-program [p: Program, pool: Vec<Scope>] -> Issue ! pure
+  id "018f0000-0000-7000-8000-000000000998"
+  body
+    let s = link (collect p) pool p.decls 1
+      if = s.error ""
+        traverse s p.decls 0
+        Issue :error s.error :byte p.byte :declaration s.module-name

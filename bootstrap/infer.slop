@@ -1,0 +1,118 @@
+module infer
+use arena [Node Tree]
+use forms [word]
+use symbols [Scope Binding lookup member]
+use types [index-of failed unary merge compatible]
+use calls [ref-type call-type]
+export infer record-type
+
+defn get [xs: Vec<Node>, i: Int] -> Node ! pure
+  body
+    match at xs i
+      case Some n
+        n
+      case None
+        Node :kind "" :raw "" :start-byte 0 :end-byte 0 :children []
+
+defn first [xs: Vec<Node>, n: Node] -> Node ! pure
+  body
+    match at n.children 0
+      case Some id
+        get xs id
+      case None
+        get xs -1
+
+defn children [s: Scope, xs: Vec<Node>, ids: Vec<Int>, i: Int, out: Vec<String>] -> Vec<String> ! pure
+  body
+    match at ids i
+      case Some id
+        children s xs ids (+ i 1) (vec-push out (visit s xs (get xs id)))
+      case None
+        out
+
+defn keys [xs: Vec<Node>, ids: Vec<Int>, i: Int, out: Vec<String>] -> Vec<String> ! pure
+  body
+    match at ids i
+      case Some id
+        let n = get xs id
+          keys xs ids (+ i 1) (vec-push out n.raw)
+      case None
+        out
+
+defn fields [b: Binding, names: Vec<String>, ts: Vec<String>, i: Int] -> String ! pure
+  body
+    let name = word names i
+      let key = word (string-split name ":") 1
+        let actual = word ts i
+          let expected = member b key
+            cond
+              case >= i (length names)
+                b.name
+              case failed actual
+                actual
+              case or (failed expected) (!= (index-of names name 0) i)
+                "E_NAME"
+              case not (compatible expected actual)
+                "E_TYPE"
+              else
+                fields b names ts (+ i 1)
+
+defn record-type [s: Scope, name: String, names: Vec<String>, ts: Vec<String>, update: Bool] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000995"
+  body
+    let b = lookup s name
+      cond
+        case failed name
+          name
+        case = b.name ""
+          "E_NAME"
+        case != b.kind "RecordDecl"
+          "E_TYPE"
+        case and (not update) (!= (length names) (length b.keys))
+          "E_TYPE"
+        else
+          fields b names ts 0
+
+defn visit [s: Scope, xs: Vec<Node>, n: Node] -> String ! pure
+  body
+    let k = n.kind
+      cond
+        case = k "RefExpr"
+          ref-type s n.raw
+        case = k "IntLitExpr"
+          "Int"
+        case = k "StringLitExpr"
+          "String"
+        case = k "BoolLitExpr"
+          "Bool"
+        case = k "UnitLitExpr"
+          "Unit"
+        case = k "VectorExpr"
+          unary "Vec" (fold merge "?" (children s xs n.children 0 []))
+        case = k "CallExpr"
+          let callee = first xs n
+            call-type s callee.raw (children s xs n.children 1 [])
+        case = k "FieldInit"
+          visit s xs (first xs n)
+        case = k "FieldExpr"
+          let ty = visit s xs (first xs n)
+            member (lookup s ty) (word (string-split n.raw ":") 1)
+        case = k "RecordInitExpr"
+          record-type s n.raw (keys xs n.children 0 []) (children s xs n.children 0 []) false
+        case = k "WithExpr"
+          let ty = visit s xs (first xs n)
+            record-type s ty (keys xs n.children 1 []) (children s xs n.children 1 []) true
+        else
+          "E_SYNTAX"
+
+defn infer [s: Scope, tree: Tree, extra: Vec<String>] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000996"
+  body
+    let root-node = get tree.nodes tree.root
+      if = (length extra) 0
+        visit s tree.nodes root-node
+        let callee = first tree.nodes root-node
+          if and (= root-node.kind "CallExpr") (= root-node.start-byte callee.start-byte)
+            let args = vec-concat (children s tree.nodes root-node.children 1 []) extra
+              call-type s callee.raw args
+            call-type s root-node.raw extra

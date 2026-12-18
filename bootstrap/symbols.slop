@@ -1,0 +1,181 @@
+module symbols
+use forms [Program Decl Form form word]
+use types [Type parse-type index-of failed]
+export Binding Scope signature root lookup member extend local collect link
+
+record Binding
+  id "018f0000-0000-7000-8000-000000000981"
+  name: String
+  kind: String
+  keys: Vec<String>
+  types: Vec<String>
+  result-type: String
+
+record Scope
+  id "018f0000-0000-7000-8000-000000000982"
+  module-name: String
+  entries: Vec<Binding>
+  exports: Vec<String>
+  error: String
+
+defn root [d: Decl] -> Form ! pure
+  id "018f0000-0000-7000-8000-000000000983"
+  body
+    form d.forms (- (length d.forms) 1)
+
+defn local [name: String, ty: String] -> Binding ! pure
+  id "018f0000-0000-7000-8000-000000000984"
+  body
+    Binding :name name :kind "local" :keys [] :types [] :result-type ty
+
+defn search [xs: Vec<Binding>, name: String, i: Int] -> Binding ! pure
+  body
+    match at xs i
+      case Some b
+        if = b.name name
+          b
+          search xs name (- i 1)
+      case None
+        local "" "E_NAME"
+
+defn lookup [s: Scope, name: String] -> Binding ! pure
+  id "018f0000-0000-7000-8000-000000000985"
+  body
+    search s.entries name (- (length s.entries) 1)
+
+defn member [b: Binding, key: String] -> String ! pure
+  id "018f0000-0000-7000-8000-000000000986"
+  body
+    let i = index-of b.keys key 0
+      if < i 0
+        "E_NAME"
+        word b.types i
+
+defn scope-error [s: Scope, err: String] -> Scope ! pure
+  body
+    Scope :module-name s.module-name :entries s.entries :exports s.exports :error err
+
+defn extend [s: Scope, b: Binding] -> Scope ! pure
+  id "018f0000-0000-7000-8000-000000000987"
+  body
+    if or (= b.name "") (failed b.result-type)
+      scope-error s b.result-type
+      Scope :module-name s.module-name :entries (vec-push s.entries b) :exports s.exports :error s.error
+
+defn unique [s: Scope, b: Binding] -> Scope ! pure
+  body
+    let old = lookup s b.name
+      if != old.name ""
+        scope-error s "E_NAME"
+        extend s b
+
+defn fields [d: Decl, f: Form, i: Int, names: Vec<String>, types: Vec<String>] -> Binding ! pure
+  body
+    let name = word f.header 1
+      match at f.children i
+        case Some id
+          let child = form d.forms id
+            let key = word (string-split (word child.header 0) ":") 0
+              let ty = parse-type child.header 1
+                cond
+                  case = child.kind "IdClause"
+                    fields d f (+ i 1) names types
+                  case >= (index-of names key 0) 0
+                    local name "E_NAME"
+                  case or (failed ty.text) (< ty.next (length child.header))
+                    local name "E_SYNTAX"
+                  else
+                    fields d f (+ i 1) (vec-push names key) (vec-push types ty.text)
+        case None
+          Binding :name name :kind f.kind :keys names :types types :result-type name
+
+defn signature [h: Vec<String>, i: Int, names: Vec<String>, types: Vec<String>] -> Binding ! pure
+  id "018f0000-0000-7000-8000-000000000988"
+  body
+    let t = word h i
+      let name = word h 1
+        let pieces = string-split t ":"
+          let key = word pieces 0
+            cond
+              case = t "]"
+                let ret = parse-type h (+ i 2)
+                  if and (= (word h (+ i 1)) "->") (= ret.next (- (length h) 2))
+                    Binding :name name :kind "defn" :keys names :types types :result-type ret.text
+                    local name "E_SYNTAX"
+              case = t ","
+                signature h (+ i 1) names types
+              case != (length pieces) 2
+                local name "E_SYNTAX"
+              case >= (index-of names key 0) 0
+                local name "E_NAME"
+              else
+                let ty = parse-type h (+ i 1)
+                  signature h ty.next (vec-push names key) (vec-push types ty.text)
+
+defn register [s: Scope, d: Decl] -> Scope ! pure
+  body
+    let f = root d
+      cond
+        case = f.kind "ModuleDecl"
+          Scope :module-name (word f.header 1) :entries [] :exports [] :error ""
+        case = f.kind "ExportDecl"
+          Scope :module-name s.module-name :entries s.entries :exports (vec-concat s.exports f.header) :error s.error
+        case = f.kind "DefnDecl"
+          unique s (signature f.header 3 [] [])
+        case or (= f.kind "RecordDecl") (= f.kind "EnumDecl")
+          unique s (fields d f 0 [] [])
+        else
+          s
+
+defn exports-valid [s: Scope, i: Int] -> Scope ! pure
+  body
+    let name = word s.exports i
+      let b = lookup s name
+        cond
+          case >= i (length s.exports)
+            s
+          case = name "export"
+            exports-valid s (+ i 1)
+          case or (= b.name "") (!= (index-of s.exports name 0) i)
+            scope-error s "E_NAME"
+          else
+            exports-valid s (+ i 1)
+
+defn collect [p: Program] -> Scope ! pure
+  id "018f0000-0000-7000-8000-000000000989"
+  body
+    let start = Scope :module-name "" :entries [] :exports [] :error p.error
+      exports-valid (fold register start p.decls) 0
+
+defn import-names [s: Scope, other: Scope, h: Vec<String>, i: Int] -> Scope ! pure
+  body
+    let name = word h i
+      cond
+        case = name "]"
+          s
+        case or (= name "") (< (index-of other.exports name 0) 0)
+          scope-error s "E_NAME"
+        else
+          import-names (unique s (lookup other name)) other h (+ i 1)
+
+defn dependency [s: Scope, pool: Vec<Scope>, h: Vec<String>, i: Int] -> Scope ! pure
+  body
+    match at pool i
+      case Some other
+        if = other.module-name (word h 1)
+          import-names s other h 3
+          dependency s pool h (+ i 1)
+      case None
+        scope-error s "E_NAME"
+
+defn link [s: Scope, pool: Vec<Scope>, ds: Vec<Decl>, i: Int] -> Scope ! pure
+  id "018f0000-0000-7000-8000-000000000990"
+  body
+    match at ds i
+      case Some d
+        let f = root d
+          if = f.kind "UseDecl"
+            link (dependency s pool f.header 0) pool ds (+ i 1)
+            s
+      case None
+        s

@@ -1,12 +1,19 @@
-# A self-compiling Slop subset
+# A self-hosting Slop compiler
 
-[seed.slop](seed.slop) takes a Slop source **string** and returns an ES module
-as a string. Its tokenizer, recursive expression parser, block translation,
-name handling and JavaScript emitter are written in Slop. It is small enough
-to compile itself under the reference compiler's default limits.
+[compiler.slop](compiler.slop) takes Slop source and produces JavaScript ES
+modules. Its scanner, layout, expression and block parsers, symbol tables,
+type checks, package coordination and code generator are written in Slop.
+The [manifest](slop.json) lists the compiler's 12 modules. The TypeScript
+compiler builds a small [seed](seed.slop) once. The seed can compile itself
+and build the modular compiler. **The modular compiler then checks and
+rebuilds its own sources** without a TypeScript parser, checker or emitter.
 
-See [field notes](FINDINGS.md) for measured language limitations, experiments
-and the decisions they informed.
+The experiment requires byte-identical output across three generations,
+including every `.slop` file under `examples/` and directly in `bootstrap/`.
+At the first checked fixed point with the package API, this meant 22/22
+sources and 34/34 named examples per generation. This is 100% of that
+corpus, **not** full language or CLI parity. See the
+[field notes](FINDINGS.md) for experiments, limitations and next steps.
 
 ## Reproduce it
 
@@ -17,28 +24,77 @@ npm ci
 npm run bootstrap
 ```
 
-The command writes the third-generation compiler to `dist/seed.mjs` and
-the layout and expression stages to `dist/layout.mjs` and `dist/arena.mjs`
-only after the checks pass. To try the compiler on our arithmetic fixture:
+The command checks the builds and writes the third generation to
+`dist/selfhost/`. Keep those sibling modules together. Try a single file:
 
 ```sh
 node --input-type=module <<'JS'
 import { readFile, writeFile } from 'node:fs/promises';
-import { slop as compiler } from './dist/seed.mjs';
+import { slop as compiler } from './dist/selfhost/compiler.mjs';
 const source = await readFile('examples/arithmetic.slop', 'utf8');
-await writeFile('dist/double.mjs', compiler.compile(source));
+const js = compiler.compile(source);
+if (js.startsWith('ERROR:')) throw Error(js);
+await writeFile('dist/double.mjs', js);
 const { slop } = await import('./dist/double.mjs');
 console.log(slop.double(9007199254740993n)); // 18014398509481986n
 JS
 ```
 
-No compiler library or runtime files accompany `dist/seed.mjs`. You can copy
-it elsewhere, import it as an ES module and call `slop.compile(source)`.
-Use only trusted, checked sources in the subset below.
+For a package, supply plain source strings, in any order. No manifest,
+parsed trees or library calls are needed by the generated compiler:
+
+```sh
+node --input-type=module <<'JS'
+import { readFile } from 'node:fs/promises';
+import { slop } from './dist/selfhost/compiler.mjs';
+const texts = await Promise.all(['checkout', 'pricing', 'shipping'].map(
+  name => readFile(`examples/commerce/${name}.slop`, 'utf8')));
+const batch = slop['compile-package'](texts);
+if (batch.issue.error) throw Error(`${batch.issue.error} in input ${batch.index}`);
+console.log(batch.names, batch.code.map(js => js.length));
+JS
+```
+
+`names` and `code` correspond to the inputs. Write each code string as
+`<name>.mjs` alongside its dependencies. The modules export `slop` and an
+`examples` array of `{ label, run }` entries. The latter run only on demand.
+Failures return no code, an input index and a first issue. Byte locations
+can point to the containing declaration rather than the offending token.
+
+**Trusted, independently checked inputs only.** The compiler checks a subset
+of Stage 2. It does not fully validate spelling, signatures, nested pattern
+coverage, nominal type identity across modules, scoping, contracts or IDs.
+Some valid programs are rejected and invalid programs can emit invalid or
+incorrect JS. The generated runtime has no facade validation, fuel, depth or
+size limits. Use the normal `slop check`, `slop test` and `slop build` for
+real deployments. Never execute untrusted generated code.
+
+### How the checked fixed point is tested
+
+[rebuild.mjs](rebuild.mjs) passes raw source strings to `compile-package`,
+which collects interfaces, checks dependencies and declarations, then
+emits only if the batch passes. Each generation is loaded from a separate
+directory. The host compares every output byte and checks example labels
+against an independent reference list before executing them. It also:
+
+- Rebuilds the compiler alone with the manifest order reversed.
+- Changes one expression or pattern in each compiler module. Both compilers
+  must reject the edit with a matching diagnostic code. No partial output
+  may escape. Duplicate, missing and cyclic modules are tested separately.
+- Changes the multiplication translation in `target.slop`, not the seed.
+  The altered compiler must turn `double(7)` into 9 instead of 14.
+
+## The smaller seed and intermediate stages
+
+`npm run bootstrap` also writes `dist/seed.mjs`, `dist/layout.mjs`,
+`dist/arena.mjs` and `dist/forms.mjs` for inspecting the stages separately.
+Only `seed.mjs` can be copied alone. Its original `slop.compile` has a much
+smaller vocabulary and **no static checker**; use the modular compiler above
+for the checked experiment. The sections below describe the seed path.
 
 ## Inspect source without compiling it
 
-The same module exports `slop.locate(source)`. It returns one array per
+The seed exports `slop.locate(source)`. It returns one array per
 physical line, including blank and comment-only lines. For example:
 
 ```sh
@@ -130,7 +186,7 @@ rows; the reference tree still identifies the boundaries of expressions
 within logical lines in the corpus check. Tests cover selected error codes
 and ranges, not complete diagnostic or recovery parity.
 
-## What the check demonstrates
+## What the seed check demonstrates
 
 [verify.mjs](verify.mjs) drives the following experiment. It does **not**
 supply tokens, a parsed tree, type information or generated code to the seed.
@@ -164,7 +220,7 @@ agreement does not imply support for compiling every file in the corpus.
 against the extracted source kit in CI. A fixed point is evidence of
 self-compilation, not a proof of correctness or feature parity.
 
-## Scope and limits
+## Seed scope and limits
 
 Run `slop test bootstrap` to check the stages as one package.
 This is **not** the full production compiler. Treat the seed as an experimental

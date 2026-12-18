@@ -1,4 +1,5 @@
 module backend
+use arena [Tree]
 use forms [Form Decl Program word form]
 use target [cat ident render runtime params]
 export generate
