@@ -51,7 +51,7 @@ const scaling = { id: 'scaling', title: 'Double the pages', source: pages, sourc
   fixed: pages.replace('fold append [] pages', (await read('examples/pages.expr')).trim()),
   request: await read('examples/pages.change'), requestName: 'pages.change', samples: await read('examples/pages.json'),
   intro: 'Combine pages in order. Each time the input doubles, the function should use at most twice as much fuel.',
-  prompt: 'The fold copies earlier pages again and again. Replace the body of collect with one call to vec-flatten.' };
+  prompt: 'Follow the line links to find what grows, then try the suggested expression in collect. Check both work and values.' };
 assert.notEqual(scaling.source, scaling.fixed);
 const apps = [
   { id: 'split', title: 'Split a bill', intro: 'Divide the bill fairly. Each person pays the base share; the first few pay one extra penny.',

@@ -280,7 +280,10 @@ For growth checks, add `expect scaling linear by pages` alongside `preserve`
 nonempty vector or string parameter named `pages`, then repeat the preceding
 value twice at each step. Keep other arguments fixed. The candidate must
 succeed on every call and use at most twice the previous execution ticks.
-Inspect `contract.scaling.points`. This is sampled evidence, not a proof.
+Inspect `contract.scaling.points[].growth` for the candidate location with
+most excess work. If `contract.scaling.suggestion` is present, its `expression`
+is a candidate **whole body**. Re-run review with the original samples and
+request; the hint is not an approval. This is sampled evidence, not a proof.
 Try `slop profile pages.slop collect pages.json --linear pages` in `examplesDir`
 (expected exit 1), then review `pages.expr` with `pages.json --change pages.change`.
 

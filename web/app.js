@@ -126,6 +126,11 @@ function reviewPanel(review) {
         jump(section, `Line ${line}:${column} · ${previousExecution} → ${execution} ticks (${excess} above 2×)`, 'source', line);
       }
     }
+    const hint = review.scaling.suggestion;
+    if (hint) {
+      add(section, 'p', hint.reason);
+      jump(section, `Line ${hint.line} · Try: ${hint.expression}`, 'source', hint.line);
+    }
   }
   const info = details(section, review.scaling ? `${review.sampled} workloads · ${review.counts.changedSuccess} changed outputs`
     : `${review.sampled} generated inputs · ${review.counts.changedSuccess} changed fees`);

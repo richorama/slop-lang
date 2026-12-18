@@ -143,7 +143,7 @@ async function evaluate(base: Target, next: Target, samplesFile: string, changeF
   const left = await executable(base), right = await executable(next, !!series);
   const { examples, costs } = reviewExamples(left, right, `${base.ir.moduleName}.${base.fn.name}`, change?.limits);
   const behaviour = await compareBehaviour(left.mod, base.fn, right.mod, next.fn, samples, isDeepStrictEqual, change?.observe, series?.record);
-  const contract = change?.report(behaviour.counts, costs, series?.report());
+  const contract = change?.report(behaviour.counts, costs, series?.report(right.modules));
   return {
     ...common, policyChange,
     impact: "impact" in base && "impact" in next ? { before: base.impact, after: next.impact } : undefined,

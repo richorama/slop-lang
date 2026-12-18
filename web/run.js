@@ -39,7 +39,7 @@ async function review(item, next, mod, load) {
   const { counts, sampled } = await compareBehaviour(original, fn, mod, candidate, samples, equal, probes.observe, series?.record);
   const { examples, costs } = reviewExamples({ mod: original, modules: [base] }, { mod, modules: [next] },
     `${base.ir.moduleName}.${name}`, probes.limits);
-  return { review: { ...probes.report(counts, costs, series?.report()), counts, sampled }, examples: examples.after };
+  return { review: { ...probes.report(counts, costs, series?.report([next])), counts, sampled }, examples: examples.after };
 }
 
 export async function run(item, source, inputs, importModule) {

@@ -221,6 +221,8 @@ Inspect `scaling.points` for the candidate's execution counts and ceilings.
 On a ceiling breach, `growth` names the location that contributed the most
 work above twice its own prior count, with tick and copy counts for both sizes.
 A rejection or exceeded ceiling fails that check even if `failures` is zero.
+For two exact vector fold patterns, `scaling.suggestion` also provides a
+candidate body to review. It never auto-applies or changes the exit status.
 
 ## Compare example costs
 

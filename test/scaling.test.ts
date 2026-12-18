@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -14,7 +14,7 @@ async function fixture(t: TestContext) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, "pages.slop");
   await copyFile("examples/pages.slop", file);
-  return { file, cases: join(dir, "cases.json"), change: join(dir, "pages.change") };
+  return { dir, file, cases: join(dir, "cases.json"), change: join(dir, "pages.change") };
 }
 
 const samples = "examples/pages.json", request = "examples/pages.change", expr = "examples/pages.expr";
@@ -36,6 +36,9 @@ test("scaling catches a correct but expensive implementation, gates approval and
     file: "pages.slop", line: 6, column: 5, previousExecution: 24, execution: 80, excess: 32,
     previousVectorCopies: 20, vectorCopies: 72,
   });
+  const hint = slow.scaling.suggestion;
+  assert.equal(hint.expression, (await readFile(expr, "utf8")).trim());
+  assert.equal(hint.line, 11);
   const plain = await profileInvocations(file, "collect", samples);
   assert.deepEqual(slow.results, JSON.parse(JSON.stringify(plain.results)));
   const { handle, expression } = await inspect(file, "collect");
@@ -44,6 +47,11 @@ test("scaling catches a correct but expensive implementation, gates approval and
   assert.equal(blocked.approval, undefined);
   assert.equal(blocked.contract?.clauses[0]?.status, "passed");
   assert.deepEqual(blocked.contract?.scaling, slow.scaling);
+  await writeFile(cases, hint.expression);
+  const retry = await review(file, "collect", handle, cases, samples, request);
+  assert.ok(retry.approval && retry.contract?.scaling?.ok);
+  assert.equal(retry.contract.scaling.suggestion, undefined);
+  assert.equal(retry.behaviour.counts.unchanged, 4);
   await writeFile(change, "change collect\n  preserve\n  expect scaling linear\n  limit copy-increase 0%\n");
   const fast = await review(file, "collect", handle, expr, samples, change);
   assert.ok(fast.approval && fast.contract?.scaling?.ok && fast.contract.costs?.ok);
@@ -74,6 +82,7 @@ test("scaling rejects invalid requests, non-repeated inputs and generated sample
   assert.equal(exhausted.scaling?.ok, false);
   assert.equal(exhausted.scaling?.points.at(-1)?.failureCode, "R_FUEL");
   assert.equal(exhausted.scaling?.points.at(-1)?.growth, undefined);
+  assert.equal(exhausted.scaling?.suggestion, undefined);
 });
 
 test("scaling measures Unicode scalars, holds other inputs fixed and rejects business rejections", async t => {
@@ -126,4 +135,62 @@ test("growth uses every execution site, excluding facade costs even at the same 
   current.charge(location(6), 12, 10000);
   assert.equal(current.largestGrowth(previous)?.line, 6);
   assert.equal(current.largestGrowth(previous)?.previousExecution, 0);
+});
+
+test("suggestions require exact checked identities, not matching names or high copy counts", async t => {
+  const { file } = await fixture(t);
+  const source = await readFile(file, "utf8");
+  for (const variant of [
+    source.replace("vec-concat out page", "vec-concat page out"),
+    source.replace("fold append []", "fold append [0]"),
+    source.replace("  body", "  requires true\n  body"),
+    source.replace("  body", "  ensures true\n  body"),
+    source.replace("vec-concat out page", "vec-concat out (vec-push page 0)"),
+  ]) {
+    await writeFile(file, variant);
+    const { scaling } = await profileInvocations(file, "collect", samples, DEFAULT_PROFILE, "pages");
+    assert.ok(scaling && scaling.points.some(p => p.growth), variant);
+    assert.equal(scaling.suggestion, undefined, variant);
+  }
+});
+
+test("a checked inline push identity can return the original immutable input", async t => {
+  const { file, cases, change } = await fixture(t);
+  await writeFile(file, `module identity
+export collect
+defn collect [chunks: Vec<Vec<Int>>] -> Vec<Vec<Int>> ! pure
+  id "018f0000-0000-7000-8000-000000000741"
+  body
+    fold
+      fn [items: Vec<Vec<Int>>, item: Vec<Int>] -> Vec<Vec<Int>> ! pure
+        vec-push items item
+      []
+      chunks
+`);
+  const { scaling } = await profileInvocations(file, "collect", samples, DEFAULT_PROFILE, "chunks");
+  assert.equal(scaling?.suggestion?.expression, "chunks");
+  await writeFile(cases, scaling.suggestion.expression);
+  await writeFile(change, "change collect\n  preserve\n  expect scaling linear\n");
+  const { handle } = await inspect(file, "collect");
+  const retry = await review(file, "collect", handle, cases, samples, change);
+  assert.ok(retry.approval);
+  assert.equal(retry.behaviour.counts.unchanged, 4);
+  assert.ok(retry.contract?.scaling?.points.every(p => p.vectorCopies === 0));
+});
+
+test("a package hint points to the edited module, growth to the imported reducer", async t => {
+  const { file, dir, change } = await fixture(t);
+  const source = await readFile(file, "utf8");
+  const helper = source.slice(source.indexOf("defn append"), source.indexOf("defn collect"));
+  await writeFile(file, source.replace(helper, "").replace("export collect", "use chunks [append]\nexport collect"));
+  await writeFile(join(dir, "chunks.slop"), "module chunks\nexport append\n" +
+    helper.replace("  body", '  id "018f0000-0000-7000-8000-000000000742"\n  body'));
+  await writeFile(join(dir, "slop.json"), JSON.stringify({ language: "0.5", modules: { pages: "pages.slop", chunks: "chunks.slop" } }));
+  const { scaling } = await profileInvocations(dir, "pages.collect", samples, DEFAULT_PROFILE, "pages");
+  assert.equal(scaling?.points[1]?.growth?.file, "chunks.slop");
+  assert.equal(scaling?.suggestion?.file, "pages.slop");
+  assert.equal(scaling?.suggestion?.expression, "vec-flatten pages");
+  await writeFile(change, "change pages.collect\n  preserve\n  expect scaling linear by pages\n");
+  const comparison = await compare(dir, dir, "pages.collect", samples, change);
+  assert.deepEqual(comparison.contract?.scaling, scaling);
 });

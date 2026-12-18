@@ -1,7 +1,32 @@
 import type { InvocationRow, Sample } from "./behaviour.js";
 import { EditError } from "./edit-error.js";
-import type { InvocationTrace } from "./outcomes.js";
-import type { FunctionIr } from "./ir.js";
+import type { FuelLocation, InvocationTrace } from "./outcomes.js";
+import type { FunctionIr, ModuleIr, ParamIr } from "./ir.js";
+
+type Modules = readonly { ir: ModuleIr }[];
+
+// A location alone can't tell us whether reordering or dropping a call is valid.
+// Match a whole checked body with a known identity, not the spelling of a helper.
+function suggestFold(fn: FunctionIr, param: ParamIr, modules: Modules, sites: FuelLocation[]) {
+  const fold = fn.body;
+  if (fold.kind !== "PrimCall" || fold.op !== "fold") return;
+  const [step, seed, input] = fold.args;
+  if (seed?.kind !== "Vector" || seed.elements.length || input?.kind !== "VarRef" || input.varId !== param.varId) return;
+  const reducer = step?.kind === "Fn" ? step : step?.kind === "FnRef"
+    ? modules.find(m => m.ir.moduleName === step.moduleName)?.ir.functions.find(f => f.fnId === step.fnId)
+    : undefined;
+  if (!reducer || ("requires" in reducer && (reducer.requires.length || reducer.ensures.length))) return;
+  const { body, params } = reducer;
+  if (body.kind !== "PrimCall" || (body.op !== "vec-concat" && body.op !== "vec-push")) return;
+  if (!body.args.every((arg, i) => arg.kind === "VarRef" && arg.varId === params[i]?.varId)) return;
+  const { file, startLine, startColumn } = body.span;
+  if (!sites.some(s => s.file === file && s.line === startLine && s.column === startColumn)) return;
+  const concat = body.op === "vec-concat";
+  return { file: fold.span.file, line: fold.span.startLine, column: fold.span.startColumn,
+    expression: concat ? `vec-flatten ${param.name}` : param.name,
+    reason: concat ? "The fold recopies earlier chunks. Flatten once in input order."
+      : "The fold rebuilds the input one element at a time. Return the immutable vector directly." };
+}
 
 // A controlled workload, not a fitted complexity class. Refuse to compare
 // arbitrary neighbouring samples whose sizes, contents or other inputs vary.
@@ -48,9 +73,12 @@ export function linearSeries(fn: FunctionIr, samples: Sample[], equal: (a: unkno
     points.push(point(row, trace, i));
     previous = row.outcome === "success" ? trace : undefined;
   }
-  function report() {
+  function report(modules: Modules) {
     if (points.length !== samples.length) throw new EditError("Incomplete scaling evidence");
-    return { ok: points.every(p => p.ok), expectation: "linear", by: param.name,
+    const sites = points.flatMap(p => p.growth ? [p.growth] : []);
+    const suggestion = sites.length && points.every(p => p.outcome === "success")
+      ? suggestFold(fn, param, modules, sites) : undefined;
+    return { ok: points.every(p => p.ok), ...(suggestion && { suggestion }), expectation: "linear", by: param.name,
       unit: param.type.kind === "String" ? "scalars" : "elements", metric: "execution fuel", points };
   }
   return { record, report };

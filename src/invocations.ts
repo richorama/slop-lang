@@ -32,7 +32,7 @@ export async function profileInvocations(input: string, target: string, samplesF
     series?.record(invocation.row, invocation.trace);
     results.push(invocation.row);
   }
-  const scaling = series?.report();
+  const scaling = series?.report(project.modules);
   return { ok: failures === 0 && (scaling?.ok ?? true), scaling, target, compilerVersion: COMPILER_VERSION, profile, revision: project.revision,
     sampleSource: generated ? "generated" : "file", sampleDigest: `sha256:${createHash("sha256").update(reviewJson(samples)).digest("hex")}`,
     sampled: samples.length, failures, results };

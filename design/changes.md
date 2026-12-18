@@ -172,6 +172,14 @@ node dist/src/cli.js review "$file" collect "$handle" examples/pages.expr exampl
   its ceiling by only 27, because other sites grow more slowly. Investigate
   the location; it needn't be the only cause. No attribution is made for
   rejections, incomplete runs or a missing successful baseline.
+- If all calls succeed, `scaling.suggestion` may point to the **fold to
+  edit**, not the expensive helper. It appears only for a whole-body fold
+  from `[]` over the measured parameter when a growth location matches its
+  reducer. A direct `vec-concat accumulator chunk` suggests `vec-flatten`;
+  `vec-push accumulator item` suggests returning the immutable input.
+  The checker must resolve the arguments in that order, with no transforms or
+  reducer contracts. This works across modules. Nothing is rewritten: review
+  the proposed `expression` against the same inputs and change request.
 - This is a strict test on specific workloads, **not a complexity proof**.
   A threshold branch can cross the ceiling once; expensive fixed work can
   hide growth. Test multiple shapes and sizes and keep absolute costs in view.
