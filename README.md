@@ -1,21 +1,24 @@
 # slop-lang
 
-**Catch regressions even when your tests pass.**
+**You fixed the bug. What else changed?**
 
-Slop is a statically typed functional language with a **diff for behaviour**.
-It generates inputs, runs your code before and after a patch, and shows you
-which inputs produced different results.
+A one-line fix can quietly break something that worked yesterday. If nobody
+wrote a test for that case, your whole test suite can still pass.
 
-**Refactoring?** Use the old code as the expected answer. **Adding a feature?**
-Tell Slop which differences you intend. When it finds a regression, you get
-the input, both results and the rule that broke.
+Slop is a programming language that helps you catch those regressions before
+you merge. It generates test inputs and runs them through both the old and
+new versions of your function.
 
-Start with one function. Slop compiles to JavaScript modules with TypeScript
-declarations and source maps for browsers and Node.js.
+Suppose you’re fixing how a function handles an empty list. You can tell Slop
+that **every non-empty list should still give the same result**. If Slop finds
+one that doesn’t, it shows you the list and both results.
 
-[Before and after](#before-and-after-one-refactor-two-diffs) · [Get the CLI](#try-the-developer-preview) · [Language and tools](#language-and-tools) · [Try the playground](#try-it-in-your-browser) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
+[See a before-and-after comparison](#before-and-after-one-refactor-two-diffs) · [Get the CLI](#try-the-developer-preview) · [Learn in Y Minutes](learn.md) · [Agent guide](AGENTS.md)
 
 ## Hello, world!
+
+Slop is a statically typed functional language. You can start with one
+function and call it from JavaScript or TypeScript in a browser or on Node.js.
 
 Save this as `hello.slop`:
 
@@ -82,6 +85,10 @@ these inputs. Work is measured in **fuel** (execution ticks), not milliseconds.
 [Run this comparison](design/changes.md#check-how-work-grows) · [See a change that fails review](#when-the-output-should-change)
 
 ## Language and tools
+
+Slop compiles to JavaScript modules with TypeScript declarations and source
+maps. Try it in the [local playground](#try-it-in-your-browser) or
+[embed a compiled function in your application](#embed-it-in-your-own-application).
 
 ### Why build this into a language?
 
