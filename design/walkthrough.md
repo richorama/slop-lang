@@ -254,9 +254,9 @@ example "successful transfer"
 
 example "insufficient funds"
   = (transfer
-      (Account :id "A" :pence 100)
-      (Account :id "B" :pence 250)
-      101)
+    (Account :id "A" :pence 100)
+    (Account :id "B" :pence 250)
+    101)
     (Err TransferError.InsufficientFunds)
 ```
 

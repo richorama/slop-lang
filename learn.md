@@ -36,11 +36,13 @@ example "coffee and a pastry"
     + (cost 250 1) 200
 ```
 
-**Try:** Save the program as `prices.slop`, then run
-`node dist/src/cli.js watch prices.slop --test`. Change 250 to 251 in the
-first example and save. The types still match, but `three coffees` fails:
-251 × 3 is 753, not 750. Undo and save again to see both examples pass.
-Stop with Ctrl+C. You can also [edit in VS Code](editors/vscode/README.md).
+**Try:** Change 250 to 251 in the first example and run it again. The types
+still match, but “three coffees” fails: 251 × 3 is 753, not 750. Undo the
+change and rerun to see both examples pass.
+
+**In a terminal:** Save the program as `prices.slop` and run
+`node dist/src/cli.js watch prices.slop --test` to rerun the examples on
+each save. Stop with Ctrl+C. You can also [edit in VS Code](editors/vscode/README.md).
 
 ## 02 · Bind once, choose a branch
 

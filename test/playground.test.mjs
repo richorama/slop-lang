@@ -1,7 +1,7 @@
 // Exercise the actual static build, including its portable compiler imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { library } from '../dist/site/library.js';
@@ -15,6 +15,13 @@ function load(mjs) {
   return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 }
 const { challenge, lessons, apps } = library;
+
+test('playground: include the whole exercise paragraph without terminal-only notes', async () => {
+  const tutorial = await readFile('learn.md', 'utf8');
+  const prompts = tutorial.split(/\r?\n\r?\n/).filter(p => p.startsWith('**Try:** '));
+  assert.deepEqual(lessons.map(l => l.prompt), prompts.map(p => p.slice('**Try:** '.length).replace(/\r?\n/g, ' ')));
+});
+
 for (const item of [...lessons, ...apps]) {
   test(`playground: ${item.title}`, async () => {
     const data = await run(item, item.source, item.fields?.map(([, v]) => String(v)), load);

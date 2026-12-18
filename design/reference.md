@@ -1,8 +1,9 @@
 # Compiler reference
 
-This experimental draft 0.5 Stage 2 compiler emits standalone ES modules,
+The Slop 0.6.0 developer preview emits standalone ES modules,
 source maps, TypeScript declarations and a build manifest. It requires no
-runtime dependencies. Use Node.js 24 and `npm ci` for development. See
+runtime dependencies. Package manifests still use `"language": "0.5"`.
+Use Node.js 24 and `npm ci` for development. See
 [spec.md](../spec.md) for the wider draft and [learn.md](../learn.md) for examples.
 
 ```bash
@@ -25,12 +26,16 @@ node --enable-source-maps -e '
 '
 ```
 
-### Self-compiling seed
+### Self-hosting compiler
 
-Run `npm run bootstrap` in the source checkout to build and verify a
-[small compiler written in Slop](../bootstrap/README.md). It compiles its own
-source to a standalone ES module, `dist/seed.mjs`. It demonstrates a subset,
-not a replacement for the typechecker or the resource-bounded CLI.
+Run `npm run bootstrap` in the source checkout to verify the
+[compiler written in Slop](../bootstrap/README.md). The TypeScript compiler
+builds the seed, which builds the modular compiler. The modular compiler
+then rebuilds itself. The check requires byte-identical output across three
+generations on the bootstrap corpus. The final compiler is in
+`dist/selfhost/compiler.mjs`; keep its sibling modules together. The
+standalone seed is `dist/seed.mjs`. The CLI still uses the TypeScript
+compiler: the bootstrap covers a subset of the language.
 
 ### Exit Codes
 
@@ -42,6 +47,26 @@ not a replacement for the typechecker or the resource-bounded CLI.
 | `3` | Internal compiler defect (`E_INTERNAL`) |
 
 Under `--json`, structured diagnostics and results are emitted to `stdout`. `slop-lang check` is strictly static and never executes slop-lang code or writes build artifacts.
+
+## Check edits as you work
+
+```sh
+slop watch examples/commerce --test
+slop watch examples/delivery.slop --json
+```
+
+Run one command at a time. `watch` checks a file or package on startup and
+again when it changes. Unchanged modules outside the affected dependency
+chain can be reused. `--test` runs all examples after a successful check.
+`--json` emits one object per observed snapshot with `diagnostics`, `reused`
+(module names) and, if examples ran, `tests`. Stop with Ctrl+C. For CI,
+use the one-shot `slop check` and `slop test` commands instead.
+
+For unsaved changes, configure an editor to launch `slop lsp --stdio` or
+use the [local VS Code extension](../editors/vscode/README.md). The server
+reports diagnostics for open documents and supports document formatting.
+Open buffers override files on disk in the nearest `slop.json` package.
+The server does not run examples or write files.
 
 ## Format one module
 
@@ -147,7 +172,7 @@ loop. For long-running operations use a worker in a custom host.
 - **Clauses:** optional canonical lower-case UUID `id "..."` (required on exported `defn`), zero or more `requires`, zero or more `ensures` (with `result` in scope), `body` or an experimental decision (`reject` clauses and `accept`)
 - **Scalar types:** `Int` (arbitrary-precision `bigint`, bounded by `maxIntBits`), `Bool` (`boolean`), `String` (Unicode scalar strings, bounded by `maxStringScalars`)
 - **Expressions:** integer/boolean/RFC 8259 string literals, inline and block-valued `let`, `if` (strictly `Bool` condition, lazy branches), direct forward/recursive named calls, `(f)` zero-argument calls, pure closures and named function values
-- **Data and control:** immutable `record` / `enum`, `field` (or dotted local paths), `with`, `Unit`, `Option`, `Result`, `Vec`, `match`, `cond`, `map`, `filter`, `filter-map`, `fold`, `vec-scan`, `div`, `rem` and executable `example` assertions.
+- **Data and control:** immutable `record` / `enum`, `field` (or dotted local paths), `with`, `Unit`, `Option`, `Result`, `Vec`, `length`, `at`, `vec-push`, `vec-concat`, `vec-slice`, `vec-flatten`, `match`, `cond`, `map`, `filter`, `filter-map`, `fold`, `vec-scan`, `div`, `rem` and executable `example` assertions.
 - **Primitives:** `+`, `-` (unary & binary), `*`, `<`, `<=`, `>`, `>=`, `=`, `!=`, `not`, `and`, `or` (≥2 args, short-circuiting), `string-length` (Unicode scalar count), `string-utf8-length` (UTF-8 bytes), `string-append`, `string-join`, `string-split`, `string-segments`, `int-to-string`, `int-abs`, `int-min`, `int-max`, `int-sqrt`
 - **Runtime guarantees:** frozen `slop` ES module facade with async-only methods (never throws synchronously), exact arity & runtime type validation (`B_ARITY`/`B_TYPE`), internal & external contract enforcement (`C_REQUIRES`/`C_ENSURES` without leaking input values), shared invocation-scoped fuel/depth/size budgets (`R_FUEL`/`R_DEPTH`/`R_SIZE`) with O(1) V8 `BigInt` preflight, and UTF-16-column Source Map v3 without embedded `sourcesContent`.
 - **Reproducible builds:** atomic sibling-directory staging + lockfile; the destination must not already exist (`E_OUTPUT_EXISTS`), byte-for-byte deterministic output, and honest `build-manifest.json` evidence (`static: "pass"`, `examples: "not-run"`, `integration: "not-run"`).

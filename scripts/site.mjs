@@ -23,9 +23,9 @@ const formatter = await read('dist/src/formatter.mjs');
 await write('compiler/formatter.mjs', formatter.replace('"./slop-runtime.mjs"', '"../slop-runtime.mjs"'));
 const tutorial = await read('learn.md');
 const lessons = tutorial.split(/^## /m).slice(1).filter(section => section.includes('```slop\n')).map(section => {
-  const [, title, intro, source, prompt] = section.match(/^(.+)\n\n([\s\S]*?)\n\n```slop\n([\s\S]*?)```\n\n\*\*Try:\*\* (.+)/);
+  const [, title, intro, source, prompt] = section.match(/^(.+)\n\n([\s\S]*?)\n\n```slop\n([\s\S]*?)```\n\n\*\*Try:\*\* ([^\n]+(?:\n[^\n]+)*)/);
   const name = source.match(/^module (\w+)/)[1];
-  return { id: `lesson-${name}`, title, intro: intro.replaceAll('`', '').replaceAll('\n', ' '), source, prompt };
+  return { id: `lesson-${name}`, title, intro: intro.replaceAll('`', '').replaceAll('\n', ' '), source, prompt: prompt.replaceAll('\n', ' ') };
 });
 assert.equal(lessons.length, 6);
 const source = await read('examples/delivery.slop');

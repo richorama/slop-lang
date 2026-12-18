@@ -18,7 +18,7 @@ function snippet(path: string, pattern: RegExp): string {
   return match[1];
 }
 
-const original = snippet("learn.md", /```slop-lang\n(module banking\n[\s\S]*?)```/);
+const original = snippet("design/walkthrough.md", /```slop-lang\n(module banking\n[\s\S]*?)```/);
 const proposed = snippet("design/decisions.md", /```slop-lang-next\n([\s\S]*?)\n```/);
 const [rules, calculation] = proposed.split("\n  accept\n");
 assert.ok(rules && calculation);
