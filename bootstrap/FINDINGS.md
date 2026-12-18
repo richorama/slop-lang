@@ -486,3 +486,18 @@ zero-based indices solely because the seed lacks indexed iteration.
 capture it in a callback. Try closure support and a small reusable reverse
 operation before inventing a builder API. A scan keeps intermediate records
 alive; the copy counter is not a measurement of peak memory.
+
+### Finding 20: a small seed extension has two costs
+
+The seed now lowers `Ok value` / `Err problem` matches, evaluating the
+subject once. The probe uses distinct payload types and compares both arms
+with the checked compiler. No new Slop syntax was needed.
+
+The first version passed the internal `locate` probe at 972,419 ticks but
+failed while exporting tokens. Replacing ten digit comparisons with a
+single-character guard and a split of the ten distinct digits reduced the
+same 17,469-byte probe to 967,472 ticks. It also shortened the seed and
+removed a long expression with many tokens. Scanning the revised seed now
+uses 957,059 internal ticks and passes through the public API. These are
+separate effects: the compiler is also the benchmark input. Keep a fixed
+input when comparing changes, and check the moving target independently.

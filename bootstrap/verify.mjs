@@ -98,6 +98,7 @@ defn message [] -> String ! pure
   const actual = await generated('probe-output', await three.compile(probe));
   const compare = async (name, ...args) => assert.deepEqual(await actual[name](...args), await expected[name](...args), name);
   for (const n of [-3n, 0n, 2999n, 3000n, 3001n, 9007199254740993n]) {
+    await compare('outcome', n);
     for (const premium of [false, true]) await compare('rate', n, premium);
   }
   for (const s of ['', 'a', 'a🌍b', 'a; ', '🌍🍐']) await compare('describe', s);

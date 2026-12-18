@@ -237,7 +237,8 @@ fixtures. The ordinary CLI remains the reference implementation.
   run them with `slop test` separately.
 - Inline prefix calls, explicit parentheses for nested calls, vectors, private
   or exported records and dotted access. One-line `let` initializers, `if`, `cond` and the
-  specific `match` pattern `Some name` then `None` on `at` or `div`. No general pattern
+  two `match` shapes `Some name` then `None` on `at` or `div`, and
+  `Ok name` then `Err name` on a `Result`. No general pattern
   compiler. The parser consumes blocks by expected child count, not layout
   validation. Scanning folds over delimiter-preserving segments; dense token
   lists and deeply nested expressions still have finite budgets.

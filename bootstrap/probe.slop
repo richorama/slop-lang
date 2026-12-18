@@ -1,5 +1,5 @@
 module probe
-export rate describe sum-down combine offset quotient
+export rate describe sum-down combine offset quotient outcome
 
 record Band
   threshold: Int
@@ -60,6 +60,24 @@ defn quotient [a: Int, b: Int] -> Int ! pure
         n
       case None
         -1
+
+defn checked [n: Int] -> Result<Int, String> ! pure
+  body
+    if < n 0
+      Err "negative"
+      Ok n
+
+defn outcome [n: Int] -> Int ! pure
+  id "018f0000-0000-7000-8000-000000000999"
+  body
+    match checked n
+      case Ok value
+        + value 1
+      case Err message
+        string-length message
+
+example "result payloads have different types"
+  and (= (outcome 0) 1) (= (outcome -1) 8)
 
 example "active offer"
   = (rate 3000 true) 0

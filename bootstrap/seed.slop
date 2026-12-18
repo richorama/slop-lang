@@ -227,7 +227,7 @@ defn ident [name: String] -> String ! pure
 
 defn digit [ch: String] -> Bool ! pure
   body
-    or (= ch "0") (= ch "1") (= ch "2") (= ch "3") (= ch "4") (= ch "5") (= ch "6") (= ch "7") (= ch "8") (= ch "9")
+    and (= (string-length ch) 1) (= (length (string-split "0123456789" ch)) 2)
 
 defn atom [text: String] -> String ! pure
   body
@@ -336,17 +336,22 @@ defn branch [rows: Vec<Line>, i: Int] -> Part ! pure
               let js = cat ["if(", test, "){", yes.code, "}else{", rest.code, "}"]
                 Part :code js :next rest.next
 
-; The seed matches Some x followed by None on at or div.
-defn option [rows: Vec<Line>, i: Int] -> Part ! pure
+; Two-arm matches on at/div or Result. Evaluate the subject once.
+defn arms [rows: Vec<Line>, i: Int] -> Part ! pure
   body
     let header = line rows i
       let arm = line rows (+ i 1)
         let value = ident (word arm.words 2)
           let yes = block rows (+ i 2)
             let no = block rows (+ yes.next 1)
-              let bind = cat ["const ", value, "=", (expression header.words 1), ";"]
-                let js = cat [bind, "if(", value, "!==undefined){", yes.code, "}else{", no.code, "}"]
-                  Part :code js :next no.next
+              let rhs = expression header.words 1
+                if = (word arm.words 1) "Ok"
+                  let err = line rows yes.next
+                    let other = ident (word err.words 2)
+                      let js = cat ["const $r=", rhs, ";if($r.tag==='Ok'){const ", value, "=$r.value;", yes.code, "}else{const ", other, "=$r.error;", no.code, "}"]
+                        Part :code js :next no.next
+                  let js = cat ["const ", value, "=", rhs, ";if(", value, "!==undefined){", yes.code, "}else{", no.code, "}"]
+                    Part :code js :next no.next
 
 defn block [rows: Vec<Line>, i: Int] -> Part ! pure
   body
@@ -366,7 +371,7 @@ defn block [rows: Vec<Line>, i: Int] -> Part ! pure
             case = head "cond"
               branch rows (+ i 1)
             case = head "match"
-              option rows i
+              arms rows i
             else
               Part :code (cat ["return ", (expression xs 0), ";"]) :next (+ i 1)
 
@@ -465,7 +470,7 @@ defn declarations [rows: Vec<Line>, i: Int, exports: Vec<String>, output: Vec<St
 ; This is the entire target runtime. No calls back into the bootstrap compiler.
 defn prelude [] -> String ! pure
   body
-    let split = "const _string$split=(s,d)=>d?s.split(d):Array.from(s);"
+    let split = "const _Ok=value=>({tag:'Ok',value}),_Err=error=>({tag:'Err',error}),_string$split=(s,d)=>d?s.split(d):Array.from(s);"
       let text = "const _string$append=(a,b)=>a+b,_string$join=(xs,s)=>xs.join(s),_string$length=s=>BigInt(Array.from(s).length);"
         let vec = "const _length=xs=>BigInt(xs.length),_at=(xs,i)=>xs[i],_div=(a,b)=>b===0n?undefined:a/b,_vec$push=(xs,x)=>[...xs,x],_vec$concat=(xs,ys)=>xs.concat(ys),_vec$flatten=xs=>xs.flat(),_vec$slice=(xs,i,j)=>xs.slice(i<0n?0:Number(i),j<0n?0:Number(j));"
           let loops = "const _map=(xs,f)=>xs.map(x=>f(x)),_filter=(xs,f)=>xs.filter(x=>f(x)),_fold=(f,a,xs)=>xs.reduce(f,a),_vec$scan=(f,a,xs)=>xs.map(x=>a=f(a,x));"
