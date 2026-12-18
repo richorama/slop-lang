@@ -1,0 +1,51 @@
+module fixed
+export round-ratio scale-by
+
+; Round a signed ratio to the nearest integer, ties to even. Remainder
+; and quotient truncate toward zero. Avoid doubling a large remainder.
+defn nearest [q: Int, r: Int, denominator: Int] -> Int ! pure
+  body
+    let distance = int-abs r
+      let other = - (int-abs denominator) distance
+        cond
+          case < distance other
+            q
+          case and (= distance other) (= (rem q 2) (Some 0))
+            q
+          case = (< r 0) (< denominator 0)
+            + q 1
+          else
+            - q 1
+
+defn round-ratio [numerator: Int, denominator: Int] -> Option<Int> ! pure
+  id "018f0000-0000-7000-8000-000000001201"
+  body
+    match div numerator denominator
+      case None
+        None
+      case Some q
+        match rem numerator denominator
+          case None
+            None
+          case Some r
+            Some (nearest q r denominator)
+
+; Multiply first, rounding once. The product must fit the Int budget.
+defn scale-by [amount: Int, numerator: Int, denominator: Int] -> Option<Int> ! pure
+  id "018f0000-0000-7000-8000-000000001202"
+  body
+    if = denominator 0
+      None
+      round-ratio (* amount numerator) denominator
+
+example "fixed: ties land on the even neighbour"
+  and (= (round-ratio 5 2) (Some 2)) (= (round-ratio 7 2) (Some 4))
+
+example "fixed: negative halves round symmetrically"
+  and (= (round-ratio -1 2) (Some 0)) (= (round-ratio 3 -2) (Some -2))
+
+example "fixed: scale in basis points without intermediate rounding"
+  = (scale-by 1999 1750 10000) (Some 350)
+
+example "fixed: undefined ratios are explicit"
+  = (scale-by 42 1 0) None

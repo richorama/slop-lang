@@ -9,9 +9,8 @@ and build the modular compiler. **The modular compiler then checks and
 rebuilds its own sources** without a TypeScript parser, checker or emitter.
 
 The experiment requires byte-identical output across three generations,
-including every `.slop` file under `examples/` and directly in `bootstrap/`.
-At the first checked fixed point with the package API, this meant 22/22
-sources and 34/34 named examples per generation. This is 100% of that
+including every `.slop` file under `examples/` and directly in `bootstrap/` and `tools/`.
+For 0.6.0 this means 25/25 sources and 45/45 named examples per generation. This is 100% of that
 corpus, **not** full language or CLI parity. See the
 [field notes](FINDINGS.md) for experiments, limitations and next steps.
 

@@ -53,3 +53,11 @@ for (const diners of [3n, 0n]) {
 // EmptyTable
 JS
 ```
+
+### Fixed-point arithmetic
+
+Copy [fixed.slop](fixed.slop) into your package, list `"fixed": "fixed.slop"`
+in `slop.json` under `modules`, then `use fixed [round-ratio scale-by]`.
+`scale-by 1999 1750 10000` returns `Some 350` (17.5% of 1999 minor units).
+Results round once to the nearest integer, ties to even. Zero denominators
+return `None`; intermediate products must fit the integer budget.

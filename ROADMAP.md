@@ -9,7 +9,7 @@ A milestone is complete only with runnable evidence. Preserve 0.5 packages.
   the self-hosted compiler; compare cached results with clean checks.
 - [ ] Editor: helpful name diagnostics, stdio Language Server Protocol (LSP)
   diagnostics and formatting, and a local VS Code client. Test real messages.
-- [ ] Language and tooling: exercise more Slop tooling in the self-hosted
+- [x] Language and tooling: exercise more Slop tooling in the self-hosted
   compiler, extend the pure library for practical use, and record findings.
 - [ ] Delivery: test generated hosts, playground and installed tools. Run the
   paired change benchmarks, document the separate independent-agent evaluation

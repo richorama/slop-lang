@@ -675,3 +675,14 @@ not save-to-display latency. `watch` also polls every 300 ms and `--test`
 executes all examples in a fresh worker so Node can reclaim the generated ES
 modules. A future interface cache would need to preserve imported type
 registries and locations, not merely compare exported function names.
+
+## 0.6: test real tools as well as the compiler
+
+The same three generations now build the formatter planner and run its four
+examples, including the batch boundary. This checks the Slop planner, not
+host trivia preservation or runtime limits. `examples/fixed.slop` also works
+without a new primitive: `div` and `rem` suffice for signed nearest-even
+rounding. Comparing the remainder magnitude with the remaining distance
+avoids doubling it at the integer limit. Multiplication before division can
+still exceed that limit. Keeping the rounding policy in a module makes it
+reviewable and avoids reserving more names in existing programs.

@@ -73,7 +73,7 @@ async function negativeChecks(dir, compiler, sources, modules) {
 
 export async function rebuild(dir, seed, emit) {
   const sources = new Map(), labels = new Map();
-  for await (const file of glob(['bootstrap/*.slop', 'examples/**/*.slop'])) {
+  for await (const file of glob(['bootstrap/*.slop', 'examples/**/*.slop', 'tools/*.slop'])) {
     const name = basename(file, '.slop');
     assert.ok(!sources.has(name), `duplicate fixture basename: ${file}`);
     const source = await readFile(file, 'utf8');
