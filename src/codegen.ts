@@ -16,6 +16,7 @@ import { SourceMapBuilder } from "./sourcemap.js";
 export interface GenerateModuleOptions {
   readonly splitInternal?: boolean;
   readonly includeExamples?: boolean;
+  readonly profileCalls?: boolean;
 }
 
 export interface GeneratedModule {
@@ -624,33 +625,38 @@ function emitFacadeEntries(
   exportedFunctions: FunctionIr[],
   schemas: SchemaTable,
   relSrc: string,
+  traced = false,
 ): void {
-  w.writeln("const __facade = {};");
+  const entries = traced ? "__profileEntries" : "__facade";
+  const args = traced ? "__args" : "arguments";
+  w.writeln(`const ${entries} = {};`);
   for (const defn of exportedFunctions) {
     const ownerIdJson = JSON.stringify(defn.ownerId ?? null);
     const fnLoc = formatLoc(defn.span, relSrc);
     const paramSchemas = defn.params.map((p) => schemas.ref(p.type));
     const retSchema = schemas.ref(defn.returnType);
 
-    w.writeln(`__rt.defineFacadeEntry(__facade, ${JSON.stringify(defn.name)}, async function () {`);
-    w.writeln(`  __rt.checkArity(arguments.length, ${defn.params.length}, ${ownerIdJson}, ${fnLoc});`);
-    w.writeln(`  const __b = __rt.createBudget(__profile);`);
+    w.writeln(`__rt.defineFacadeEntry(${entries}, ${JSON.stringify(defn.name)}, async function (${traced ? "__trace, __args" : ""}) {`);
+    w.writeln(`  __rt.checkArity(${args}.length, ${defn.params.length}, ${ownerIdJson}, ${fnLoc});`);
+    w.writeln(`  const __b = __rt.createBudget(__profile${traced ? ", __trace" : ""});`);
     if (defn.params.length > 0) {
       w.writeln(`  const __bs = __rt.createBoundaryState();`);
     }
     const argNames: string[] = [];
     for (let i = 0; i < defn.params.length; i++) {
       w.writeln(
-        `  const __a${i} = __rt.validateInput(__b, ${paramSchemas[i]}, arguments[${i}], ${ownerIdJson}, ${fnLoc}, __bs);`,
+        `  const __a${i} = __rt.validateInput(__b, ${paramSchemas[i]}, ${args}[${i}], ${ownerIdJson}, ${fnLoc}, __bs);`,
       );
       argNames.push(`__a${i}`);
     }
     const callArgs = ["__b", ...argNames].join(", ");
+    if (traced) w.writeln(`  __trace.phase = "execution";`);
     w.writeln(`  const __out = __g_fn_${defn.fnId}(${callArgs});`);
+    if (traced) w.writeln(`  __trace.phase = "output";`);
     w.writeln(`  return __rt.exportOutput(__b, ${retSchema}, __out, ${ownerIdJson}, ${fnLoc});`);
     w.writeln("});");
   }
-  w.writeln("export const slop = Object.freeze(__facade);");
+  w.writeln(`export const ${traced ? "__slopProfile" : "slop"} = Object.freeze(${entries});`);
 }
 
 function generateDts(ir: ModuleIr): string {
@@ -857,6 +863,7 @@ export function generateModule(
     }
     if (facadeSchemas.emitDecls().length > 0) facadeW.writeln();
     emitFacadeEntries(facadeW, ir, exportedFunctions, facadeSchemas, relativeSourcePath);
+    if (options.profileCalls) emitFacadeEntries(facadeW, ir, exportedFunctions, facadeSchemas, relativeSourcePath, true);
     facadeW.write(`//# sourceMappingURL=${mapFile}\n`);
 
     return {
@@ -912,6 +919,7 @@ export function generateModule(
     emitDefn(w, defn, ctx, false);
   }
   emitFacadeEntries(w, ir, exportedFunctions, schemas, relativeSourcePath);
+  if (options.profileCalls) emitFacadeEntries(w, ir, exportedFunctions, schemas, relativeSourcePath, true);
   if (includeExamples) {
     w.writeln();
     emitExamplesExport(w, ir, ctx);

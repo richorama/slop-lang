@@ -9,6 +9,7 @@ import { apply, compare, EditError, inspect, review } from "./edit.js";
 import { MAX_LIMIT, SAMPLE_STRATEGIES, type SampleStrategy } from "./generate-samples.js";
 import { demo, describeDemo } from "./demo.js";
 import { context } from "./context.js";
+import { profileInvocations } from "./invocations.js";
 import { compareCosts, summarizeCosts } from "./costs.js";
 import { metrics } from "./metrics.js";
 import { impact } from "./impact.js";
@@ -37,7 +38,8 @@ function usageText(): string {
     `Static analysis (JSON output):\n` +
     `  slop-lang metrics <file|package-dir> [--modules a,b] [--exclude a.fn,b.fn] [--summary]\n` +
     `  slop-lang context <file|package-dir> <function|module.function> [--depth N] [--max-bytes N] [--example LABEL]\n` +
-    `Example costs (JSON output):\n` +
+    `Profiling (JSON output):\n` +
+    `  slop-lang profile <file|package-dir> <function|module.function> <samples.json|--generated>\n` +
     `  slop-lang costs <before> <after> [--summary] [--max-fuel-increase PERCENT] [--max-copy-increase PERCENT]\n` +
     `Package review (JSON output):\n` +
     `  slop-lang impact <package-dir> <module.function>\n` +
@@ -82,9 +84,9 @@ async function main(argv: string[]): Promise<number> {
     return result.ok ? 0 : 1;
   }
 
-  if (cmd === "costs" || cmd === "metrics" || cmd === "context" || cmd === "impact" || cmd === "challenge" || cmd === "inspect" || cmd === "compare" || cmd === "review" || cmd === "apply") {
+  if (cmd === "profile" || cmd === "costs" || cmd === "metrics" || cmd === "context" || cmd === "impact" || cmd === "challenge" || cmd === "inspect" || cmd === "compare" || cmd === "review" || cmd === "apply") {
     const args = filtered.slice(1);
-    const arity = { costs: 2, metrics: 1, context: 2, impact: 2, challenge: 2, inspect: 2, compare: 4, review: 5, apply: 6 };
+    const arity = { profile: 3, costs: 2, metrics: 1, context: 2, impact: 2, challenge: 2, inspect: 2, compare: 4, review: 5, apply: 6 };
     const analysis = new Map<string, string>();
     if (cmd === "metrics" || cmd === "context" || cmd === "costs") {
       const at = arity[cmd];
@@ -158,7 +160,8 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(reviewJson(analysis.has("--summary") ? summarizeCosts(report) : report, 2) + "\n");
         return report.ok ? 0 : 1;
       }
-      const result = cmd === "challenge" ? await challenge(file!, second!, limit, strategy)
+      const result = cmd === "profile" ? await profileInvocations(file!, second!, third!)
+        : cmd === "challenge" ? await challenge(file!, second!, limit, strategy)
         : cmd === "impact" ? await impact(file!, second!)
         : cmd === "inspect" ? { ok: true, ...await inspect(file!, second!) }
         : cmd === "compare" ? await compare(file!, second!, third!, fourth!, change)

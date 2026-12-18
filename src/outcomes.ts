@@ -2,6 +2,7 @@ import type { RuntimeFailureCategory, RuntimeFailureCode } from "./diagnostics.j
 
 export interface Executable {
   slop: Record<string, (...args: unknown[]) => Promise<unknown>>;
+  __slopProfile?: Record<string, (trace: InvocationTrace, args: unknown[]) => Promise<unknown>>;
   __slopExamples: { module?: string; label: string; run(trace?: FuelTrace): boolean }[];
 }
 
@@ -14,7 +15,7 @@ export function runtimeFailure(error: unknown) {
 export interface FuelLocation { file: string; line: number; column: number }
 export interface Hotspot extends FuelLocation { ticks: number; vectorCopies: number; stack: FuelLocation[] }
 
-// Only opt-in example measurements supply a trace. Keep locations, not source text or values.
+// Only opt-in measurements supply a trace. Keep locations, not source text or values.
 class FuelTrace {
   readonly stack: FuelLocation[] = [];
   private readonly sites = new Map<string, Hotspot>();
@@ -25,6 +26,8 @@ class FuelTrace {
   private denied?: FuelLocation & { ticks: number };
 
   constructor(private readonly limit: number) {}
+
+  enter(location: FuelLocation) { this.stack.push(location); }
 
   charge(location: FuelLocation, ticks: number, remaining: number) {
     if (ticks > remaining) {
@@ -56,6 +59,27 @@ class FuelTrace {
     const hotspots = [...this.sites.values()].sort((a, b) => b.ticks - a.ticks).slice(0, 3);
     return { used: this.used, limit: this.limit, denied: this.denied, hotspots,
       vectorCopies: this.vectorCopies, maxVectorLength: this.maxVectorLength, maxStringScalars: this.maxStringScalars };
+  }
+}
+
+// The generated profiling facade marks transitions without resetting the budget.
+export class InvocationTrace extends FuelTrace {
+  phase: "input" | "execution" | "output" = "input";
+  readonly phases = { input: 0, execution: 0, output: 0 };
+  private maxCallDepth = 0;
+
+  override enter(location: FuelLocation) {
+    super.enter(location);
+    this.maxCallDepth = Math.max(this.maxCallDepth, this.stack.length);
+  }
+
+  override charge(location: FuelLocation, ticks: number, remaining: number) {
+    if (ticks <= remaining) this.phases[this.phase] += ticks;
+    super.charge(location, ticks, remaining);
+  }
+
+  override report() {
+    return { ...super.report(), phases: this.phases, maxCallDepth: this.maxCallDepth };
   }
 }
 

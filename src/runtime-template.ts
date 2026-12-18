@@ -69,7 +69,7 @@ export function enterCall(budget, declarationId, location) {
     throw new SlopFailure("ResourceFailure", "R_DEPTH", declarationId, location, "call depth limit exceeded");
   }
   chargeFuel(budget, 1, declarationId, location);
-  budget.trace?.stack.push(location);
+  budget.trace?.enter(location);
 }
 
 export function exitCall(budget) {

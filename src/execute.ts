@@ -12,8 +12,8 @@ import { executeExamples, type Executable } from "./outcomes.js";
 export { executeExamples, runtimeFailure, type Executable } from "./outcomes.js";
 
 // Use the actual JS facade, validation and budgets. Never publish test exports.
-export async function loadExecutable(ir: ModuleIr, index: LineIndex, profile = DEFAULT_PROFILE): Promise<Executable> {
-  const generated = generateModule(ir, index, profile, ir.file, { includeExamples: true });
+export async function loadExecutable(ir: ModuleIr, index: LineIndex, profile = DEFAULT_PROFILE, profileCalls = false): Promise<Executable> {
+  const generated = generateModule(ir, index, profile, ir.file, { includeExamples: true, profileCalls });
   const dir = await fs.mkdtemp(path.join(tmpdir(), "slop-lang-"));
   try {
     const entry = path.join(dir, "entry.mjs");
@@ -27,13 +27,13 @@ export async function loadExecutable(ir: ModuleIr, index: LineIndex, profile = D
 
 // Write the whole import graph before importing any example-bearing module.
 export async function loadPackageExecutable(modules: readonly CheckedModule[], target?: string,
-  profile = DEFAULT_PROFILE): Promise<Executable> {
+  profile = DEFAULT_PROFILE, profileCalls = false): Promise<Executable> {
   const dir = await fs.mkdtemp(path.join(tmpdir(), "slop-package-"));
   try {
     await fs.writeFile(path.join(dir, "slop-runtime.mjs"), generateRuntimeMjs());
     const examples: Executable["__slopExamples"] = [];
     for (const { ir, lineIndex } of modules) {
-      const generated = generateModule(ir, lineIndex, profile, ir.file, { includeExamples: true, splitInternal: true });
+      const generated = generateModule(ir, lineIndex, profile, ir.file, { includeExamples: true, splitInternal: true, profileCalls: profileCalls && ir.moduleName === target });
       await fs.writeFile(path.join(dir, `${ir.moduleName}.internal.mjs`), generated.internalMjs!);
       if (ir.moduleName === target) await fs.writeFile(path.join(dir, `${target}.mjs`), generated.mjs);
     }
@@ -44,7 +44,7 @@ export async function loadPackageExecutable(modules: readonly CheckedModule[], t
       for (const example of mod.__slopExamples) examples.push({ module: ir.moduleName, ...example });
     }
     const facade = target ? await import(pathToFileURL(path.join(dir, `${target}.mjs`)).href) : undefined;
-    return { slop: facade?.slop ?? {}, __slopExamples: examples };
+    return { slop: facade?.slop ?? {}, __slopExamples: examples, __slopProfile: facade?.__slopProfile };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
